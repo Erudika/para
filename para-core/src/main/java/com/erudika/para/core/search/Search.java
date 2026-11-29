@@ -453,6 +453,15 @@ public interface Search {
 	default void deleteIndex(App app) { }
 
 	/**
+	 * Returns statistics and info about the search index. Optional.
+	 * @param app an {@link App} object
+	 * @return a map of index statistics for debug purposes
+	 */
+	default Map<String, Object> getIndexStats(App app) {
+		return Map.of();
+	}
+
+	/**
 	 * Search class name.
 	 *
 	 * @return the simple name of this implementation.
