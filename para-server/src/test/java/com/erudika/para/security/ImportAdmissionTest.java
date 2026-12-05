@@ -47,6 +47,7 @@ public class ImportAdmissionTest {
 	@BeforeAll
 	public static void initializeConfig() {
 		Para.getConfig().importMaxCompressedBytes();
+		Para.getConfig().importMaxEntryBytes();
 	}
 
 	@Test
@@ -212,6 +213,33 @@ public class ImportAdmissionTest {
 	}
 
 	@Test
+	public void authenticatedCompressedWhitespaceIsRejectedAtRestoreBoundary() throws Exception {
+		DAO previous = CoreUtils.getInstance().getDao();
+		DAO dao = Mockito.mock(DAO.class);
+		App app = new App("import-test");
+		app.setSecret("test-secret");
+		Mockito.when(dao.read(Mockito.anyString())).thenReturn(app);
+		CoreUtils.getInstance().setDao(dao);
+		System.setProperty("para.import_max_entry_bytes", "16");
+		try {
+			MockHttpServletRequest request = signedImport("test-secret", "[" + " ".repeat(256) + "]");
+			MockHttpServletResponse response = new MockHttpServletResponse();
+			boolean[] called = {false};
+			new RestAuthFilter().doFilter(request, response, (req, res) -> {
+				called[0] = true;
+				((MockHttpServletResponse) res).setStatus(new Api1().restoreHandler(app, "backup.zip",
+						(HttpServletRequest) req).getStatusCode().value());
+			});
+			assertTrue(called[0]);
+			assertEquals(413, response.getStatus());
+		} finally {
+			System.clearProperty("para.import_max_entry_bytes");
+			SecurityContextHolder.clearContext();
+			CoreUtils.getInstance().setDao(previous);
+		}
+	}
+
+	@Test
 	public void malformedSignatureCannotReachRestore() throws Exception {
 		DAO previous = CoreUtils.getInstance().getDao();
 		DAO dao = Mockito.mock(DAO.class);
@@ -236,10 +264,14 @@ public class ImportAdmissionTest {
 	}
 
 	private MockHttpServletRequest signedImport(String secret) throws Exception {
+		return signedImport(secret, "[]");
+	}
+
+	private MockHttpServletRequest signedImport(String secret, String json) throws Exception {
 		ByteArrayOutputStream bytes = new ByteArrayOutputStream();
 		try (ZipOutputStream zip = new ZipOutputStream(bytes)) {
 			zip.putNextEntry(new ZipEntry("backup.json"));
-			zip.write("[]".getBytes(StandardCharsets.UTF_8));
+			zip.write(json.getBytes(StandardCharsets.UTF_8));
 			zip.closeEntry();
 		}
 		byte[] body = bytes.toByteArray();
