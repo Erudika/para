@@ -53,6 +53,8 @@ import static com.erudika.para.server.security.SecurityUtils.getPrincipalApp;
 import com.erudika.para.server.utils.HealthUtils;
 import com.erudika.para.server.utils.HttpUtils;
 import com.fasterxml.jackson.core.JsonGenerator;
+import com.fasterxml.jackson.core.JsonParser;
+import com.fasterxml.jackson.core.JsonToken;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.MapperFeature;
 import com.fasterxml.jackson.databind.ObjectReader;
@@ -1339,10 +1341,13 @@ public final class Api1 {
 		}
 		return respondToClient(req, false, () -> {
 			ObjectReader reader = ParaObjectUtils.getJsonMapper()
-					.readerFor(new TypeReference<List<Map<String, Object>>>() {
+					.readerFor(new TypeReference<Map<String, Object>>() {
 					});
 			int count = 0;
 			int importBatchSize = Para.getConfig().importBatchSize();
+			if (importBatchSize <= 0) {
+				throw new IllegalArgumentException("import_batch_size must be positive");
+			}
 			long maxEntryBytes = Para.getConfig().importMaxEntryBytes();
 			long maxTotalBytes = Para.getConfig().importMaxTotalBytes();
 			long maxEntries = Para.getConfig().importMaxEntries();
@@ -1361,13 +1366,7 @@ public final class Api1 {
 					}
 					InputStream entry = new ImportEntryStream(zipIn, maxEntryBytes, maxTotalBytes, totalBytes);
 					if (zipEntry.getName().endsWith(".json")) {
-						List<Map<String, Object>> objects = reader.readValue(entry);
-						objects.forEach(o -> toCreate.add(ParaObjectUtils.setAnnotatedFields(o)));
-						if (toCreate.size() >= importBatchSize) {
-							getDAO().createAll(app.getAppIdentifier(), toCreate);
-							toCreate.clear();
-						}
-						count += objects.size();
+						count = Math.addExact(count, importEntry(entry, reader, app, importBatchSize, toCreate));
 					}
 					byte[] discard = new byte[8192];
 					int drained;
@@ -1398,6 +1397,37 @@ public final class Api1 {
 				return getStatusResponse(HttpStatus.BAD_REQUEST, "Import failed - " + e.getMessage());
 			}
 		});
+	}
+
+	private int importEntry(InputStream entry, ObjectReader reader, App app, int batchSize,
+			List<ParaObject> pending) throws IOException {
+		int count = 0;
+		try (JsonParser parser = ParaObjectUtils.getJsonMapper().getFactory().createParser(entry)) {
+			if (parser.nextToken() != JsonToken.START_ARRAY) {
+				throw new IOException("Import entry must contain an array.");
+			}
+			JsonToken token;
+			while ((token = parser.nextToken()) != JsonToken.END_ARRAY) {
+				if (token != JsonToken.START_OBJECT) {
+					throw new IOException("Import array must contain objects.");
+				}
+				Map<String, Object> object = reader.readValue(parser);
+				ParaObject converted = ParaObjectUtils.setAnnotatedFields(object);
+				if (converted == null) {
+					throw new IOException("Invalid import object.");
+				}
+				pending.add(converted);
+				if (pending.size() >= batchSize) {
+					getDAO().createAll(app.getAppIdentifier(), pending);
+					pending.clear();
+				}
+				count = Math.addExact(count, 1);
+			}
+			if (parser.nextToken() != null) {
+				throw new IOException("Unexpected data after import array.");
+			}
+		}
+		return count;
 	}
 
 	private static final class ImportLimitException extends IOException {

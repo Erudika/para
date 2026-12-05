@@ -8,16 +8,33 @@
 package com.erudika.para.rest;
 
 import com.erudika.para.core.App;
+import com.erudika.para.core.persistence.DAO;
+import com.erudika.para.core.persistence.MockDAO;
+import com.erudika.para.core.utils.CoreUtils;
+import com.erudika.para.core.utils.Para;
 import com.erudika.para.server.rest.Api1;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.parallel.Execution;
+import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.springframework.mock.web.MockHttpServletRequest;
 
+@Execution(ExecutionMode.SAME_THREAD)
 public class ImportArchiveLimitsTest {
+
+	@BeforeAll
+	public static void initializeConfig() {
+		Para.getConfig().importMaxEntryBytes();
+		Para.getConfig().importMaxTotalBytes();
+		Para.getConfig().importMaxEntries();
+		Para.getConfig().importBatchSize();
+	}
 
 	private byte[] archive(String name, String content) throws Exception {
 		ByteArrayOutputStream bytes = new ByteArrayOutputStream();
@@ -95,6 +112,58 @@ public class ImportArchiveLimitsTest {
 					.getStatusCode().value());
 		} finally {
 			System.clearProperty("para.import_max_entries");
+		}
+	}
+
+	@Test
+	public void writesCompletedBatchesBeforeLaterMalformedData() throws Exception {
+		DAO previous = CoreUtils.getInstance().getDao();
+		MockDAO dao = new MockDAO();
+		CoreUtils.getInstance().setDao(dao);
+		System.setProperty("para.import_batch_size", "1");
+		try {
+			MockHttpServletRequest request = new MockHttpServletRequest();
+			request.setContent(archive("backup.json",
+					"[{\"id\":\"one\",\"type\":\"sysprop\",\"name\":\"first\"}, INVALID]"));
+			App app = new App("test");
+			assertEquals(400, new Api1().restoreHandler(app, "backup.zip", request).getStatusCode().value());
+			assertNotNull(dao.read(app.getAppIdentifier(), "one"));
+		} finally {
+			System.clearProperty("para.import_batch_size");
+			CoreUtils.getInstance().setDao(previous);
+		}
+	}
+
+	@Test
+	public void importsObjectsAcrossMultipleBatches() throws Exception {
+		DAO previous = CoreUtils.getInstance().getDao();
+		MockDAO dao = new MockDAO();
+		CoreUtils.getInstance().setDao(dao);
+		System.setProperty("para.import_batch_size", "2");
+		try {
+			MockHttpServletRequest request = new MockHttpServletRequest();
+			request.setContent(archive("backup.json", "["
+					+ "{\"id\":\"one\",\"type\":\"sysprop\"},"
+					+ "{\"id\":\"two\",\"type\":\"sysprop\"},"
+					+ "{\"id\":\"three\",\"type\":\"sysprop\"}]"));
+			App app = new App("test");
+			assertEquals(200, new Api1().restoreHandler(app, "backup.zip", request).getStatusCode().value());
+			assertNotNull(dao.read(app.getAppIdentifier(), "one"));
+			assertNotNull(dao.read(app.getAppIdentifier(), "two"));
+			assertNotNull(dao.read(app.getAppIdentifier(), "three"));
+		} finally {
+			System.clearProperty("para.import_batch_size");
+			CoreUtils.getInstance().setDao(previous);
+		}
+	}
+
+	@Test
+	public void rejectsInvalidRootElementsAndTrailingValues() throws Exception {
+		for (String json : new String[]{"{}", "[null]", "[1]", "[] {}", "["}) {
+			MockHttpServletRequest request = new MockHttpServletRequest();
+			request.setContent(archive("backup.json", json));
+			assertEquals(400, new Api1().restoreHandler(new App("test"), "backup.zip", request)
+					.getStatusCode().value());
 		}
 	}
 }

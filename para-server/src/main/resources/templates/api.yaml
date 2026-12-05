@@ -629,6 +629,7 @@ paths:
       description: Imports a previously exported ZIP archive and overwrites existing objects. The request must use
         `application/zip`. Imports are processed synchronously even when `X-Para-Respond-Immediately` is set.
         One import may run at a time per server. The compressed request is temporarily stored on disk.
+        Imports are not transactional; objects in completed batches remain written if a later error occurs.
       requestBody:
         required: true
         description: ZIP archive to import.
