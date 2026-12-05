@@ -1343,7 +1343,7 @@ public final class Api1 {
 		if (app == null) {
 			return getStatusResponse(HttpStatus.NOT_FOUND, "App not found.");
 		}
-		return respondToClient(req, false, () -> {
+		return respondToClient(req, false, "Import failed.", () -> {
 			ObjectReader reader = ParaObjectUtils.getJsonMapper()
 					.readerFor(new TypeReference<Map<String, Object>>() {
 					});
@@ -1870,11 +1870,11 @@ public final class Api1 {
 	}
 
 	private ResponseEntity<?> respondToClient(HttpServletRequest req, Callable<ResponseEntity<?>> r) {
-		return respondToClient(req, true, r);
+		return respondToClient(req, true, null, r);
 	}
 
 	private ResponseEntity<?> respondToClient(HttpServletRequest req, boolean allowImmediate,
-			Callable<ResponseEntity<?>> r) {
+			String safeErrorMessage, Callable<ResponseEntity<?>> r) {
 		if (allowImmediate && "true".equals(req.getHeader("X-Para-Respond-Immediately"))) {
 			Para.getExecutorService().submit(r);
 			return ResponseEntity.ok().build();
@@ -1882,8 +1882,12 @@ public final class Api1 {
 			try {
 				return r.call();
 			} catch (Exception e) {
-				logger.error(null, e);
-				return getStatusResponse(HttpStatus.INTERNAL_SERVER_ERROR, e.getMessage());
+				if (safeErrorMessage == null) {
+					logger.error(null, e);
+					return getStatusResponse(HttpStatus.INTERNAL_SERVER_ERROR, e.getMessage());
+				}
+				logger.error("Request failed ({}).", e.getClass().getSimpleName());
+				return getStatusResponse(HttpStatus.INTERNAL_SERVER_ERROR, safeErrorMessage);
 			}
 		}
 	}

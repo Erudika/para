@@ -89,8 +89,15 @@ public class RestAuthFilter extends GenericFilterBean implements InitializingBea
 				return;
 			}
 			try {
-				try (FileBackedRequestWrapper staged = new FileBackedRequestWrapper(incoming,
-						Para.getConfig().importMaxCompressedBytes())) {
+				long maxCompressedBytes;
+				try {
+					maxCompressedBytes = Para.getConfig().importMaxCompressedBytes();
+				} catch (RuntimeException e) {
+					LOG.error("Invalid import configuration ({}).", e.getClass().getSimpleName());
+					RestUtils.returnStatusResponse(response, 500, "Import configuration error.");
+					return;
+				}
+				try (FileBackedRequestWrapper staged = new FileBackedRequestWrapper(incoming, maxCompressedBytes)) {
 					filterRequest(staged, response, chain);
 				} catch (FileBackedRequestWrapper.BodyTooLargeException e) {
 					RestUtils.returnStatusResponse(response, 413, "Import request is too large.");

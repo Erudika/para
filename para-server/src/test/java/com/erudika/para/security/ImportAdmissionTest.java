@@ -11,6 +11,7 @@ import com.erudika.para.server.security.RestAuthFilter;
 import com.erudika.para.server.security.SecurityUtils;
 import com.erudika.para.server.utils.FileBackedRequestWrapper;
 import com.erudika.para.core.rest.Signer;
+import com.erudika.para.core.utils.Para;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
@@ -25,10 +26,19 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.parallel.Execution;
+import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+@Execution(ExecutionMode.SAME_THREAD)
 public class ImportAdmissionTest {
+
+	@BeforeAll
+	public static void initializeConfig() {
+		Para.getConfig().importMaxCompressedBytes();
+	}
 
 	@Test
 	public void stagesImportBeforePassingItToTheApplication() throws Exception {
@@ -124,6 +134,24 @@ public class ImportAdmissionTest {
 			try (var input = staged.getInputStream()) {
 				assertArrayEquals(body, input.readAllBytes());
 			}
+		}
+	}
+
+	@Test
+	public void invalidCompressedLimitFailsClosedWithoutExposingConfig() throws Exception {
+		System.setProperty("para.import_max_compressed_bytes", "invalid");
+		try {
+			MockHttpServletRequest request = new MockHttpServletRequest("PUT", "/v1/_import");
+			request.setServletPath("/v1/_import");
+			request.setContent(new byte[0]);
+			MockHttpServletResponse response = new MockHttpServletResponse();
+			boolean[] called = {false};
+			new RestAuthFilter(false).doFilter(request, response, (req, res) -> called[0] = true);
+			assertEquals(500, response.getStatus());
+			assertFalse(called[0]);
+			assertFalse(response.getContentAsString().contains("invalid"));
+		} finally {
+			System.clearProperty("para.import_max_compressed_bytes");
 		}
 	}
 }

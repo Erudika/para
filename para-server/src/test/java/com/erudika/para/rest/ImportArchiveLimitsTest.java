@@ -354,4 +354,18 @@ public class ImportArchiveLimitsTest {
 		assertEquals(400, new Api1().restoreHandler(new App("test"), "backup.zip", request)
 				.getStatusCode().value());
 	}
+
+	@Test
+	public void invalidConfigurationReturnsGenericServerError() throws Exception {
+		System.setProperty("para.import_batch_size", "0");
+		try {
+			MockHttpServletRequest request = new MockHttpServletRequest();
+			request.setContent(archive("backup.json", "[]"));
+			ResponseEntity<?> response = new Api1().restoreHandler(new App("test"), "backup.zip", request);
+			assertEquals(500, response.getStatusCode().value());
+			assertFalse(String.valueOf(response.getBody()).contains("import_batch_size"));
+		} finally {
+			System.clearProperty("para.import_batch_size");
+		}
+	}
 }
