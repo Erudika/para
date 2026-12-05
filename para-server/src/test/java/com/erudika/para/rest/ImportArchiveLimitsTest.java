@@ -20,11 +20,14 @@ import java.util.zip.ZipOutputStream;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.http.ResponseEntity;
+import org.mockito.Mockito;
 
 @Execution(ExecutionMode.SAME_THREAD)
 public class ImportArchiveLimitsTest {
@@ -303,5 +306,34 @@ public class ImportArchiveLimitsTest {
 			assertEquals(413, new Api1().restoreHandler(new App("test"), "backup.zip", request)
 					.getStatusCode().value());
 		}
+	}
+
+	@Test
+	public void databaseFailureIsServerErrorWithoutInternalDetails() throws Exception {
+		DAO previous = CoreUtils.getInstance().getDao();
+		DAO dao = Mockito.mock(DAO.class);
+		Mockito.doThrow(new IllegalStateException("private database detail")).when(dao)
+				.createAll(Mockito.anyString(), Mockito.anyList());
+		CoreUtils.getInstance().setDao(dao);
+		System.setProperty("para.import_batch_size", "1");
+		try {
+			MockHttpServletRequest request = new MockHttpServletRequest();
+			request.setContent(archive("backup.json", "[{\"id\":\"failure\",\"type\":\"sysprop\"}]"));
+			ResponseEntity<?> response = new Api1().restoreHandler(new App("test"), "backup.zip", request);
+			assertEquals(500, response.getStatusCode().value());
+			assertFalse(String.valueOf(response.getBody()).contains("private database detail"));
+		} finally {
+			System.clearProperty("para.import_batch_size");
+			CoreUtils.getInstance().setDao(previous);
+		}
+	}
+
+	@Test
+	public void malformedInputDoesNotEchoItsContents() throws Exception {
+		MockHttpServletRequest request = new MockHttpServletRequest();
+		request.setContent(archive("backup.json", "[secret_input]"));
+		ResponseEntity<?> response = new Api1().restoreHandler(new App("test"), "backup.zip", request);
+		assertEquals(400, response.getStatusCode().value());
+		assertFalse(String.valueOf(response.getBody()).contains("secret_input"));
 	}
 }

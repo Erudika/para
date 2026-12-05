@@ -1391,10 +1391,10 @@ public final class Api1 {
 				s.setCreatorid(app.getAppIdentifier());
 				s.setName(importFilename);
 				s.addProperty("count", count);
-				logger.info("Imported {} objects to app '{}'", count, app.getId());
 				if (count > 0) {
 					getDAO().create(app.getAppIdentifier(), s);
 				}
+				logger.info("Imported {} objects to app '{}'", count, app.getId());
 				return ResponseEntity.ok(s);
 			} catch (Exception e) {
 				for (Throwable cause = e; cause != null; cause = cause.getCause()) {
@@ -1402,8 +1402,12 @@ public final class Api1 {
 						return getStatusResponse(HttpStatus.PAYLOAD_TOO_LARGE, "Import exceeds configured limits.");
 					}
 				}
-				logger.error("Failed to import " + importFilename, e);
-				return getStatusResponse(HttpStatus.BAD_REQUEST, "Import failed - " + e.getMessage());
+				if (e instanceof IOException) {
+					logger.warn("Rejected malformed import for app '{}'.", app.getId());
+					return getStatusResponse(HttpStatus.BAD_REQUEST, "Invalid import data.");
+				}
+				logger.error("Import failed for app '{}' ({}).", app.getId(), e.getClass().getSimpleName());
+				return getStatusResponse(HttpStatus.INTERNAL_SERVER_ERROR, "Import failed.");
 			}
 		});
 	}

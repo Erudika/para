@@ -625,6 +625,8 @@ paths:
           description: The import exceeds a configured size, entry count or object count limit.
         '429':
           description: Another import is in progress on this server.
+        '500':
+          description: The import could not be completed because of a server-side failure.
       summary: Import app data
       description: Imports a previously exported ZIP archive and overwrites existing objects. The request must use
         `application/zip`. Imports are processed synchronously even when `X-Para-Respond-Immediately` is set.
