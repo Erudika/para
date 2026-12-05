@@ -11,6 +11,7 @@ import jakarta.servlet.ReadListener;
 import jakarta.servlet.ServletInputStream;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletRequestWrapper;
+import com.erudika.para.core.utils.Para;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
@@ -18,8 +19,14 @@ import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.nio.file.attribute.UserPrincipal;
+import java.util.Set;
 
 /**
  * Stores a bounded request body in a private temporary file for repeated reads.
@@ -53,7 +60,7 @@ public final class FileBackedRequestWrapper extends HttpServletRequestWrapper im
 		if (maxBytes < 0) {
 			throw new IllegalArgumentException("Invalid body limit");
 		}
-		Path temp = Files.createTempFile("para-import-", ".tmp",
+		Path temp = Files.createTempFile(stagingDirectory(), "para-import-", ".tmp",
 				PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
 		long count = 0;
 		try (InputStream input = request.getInputStream(); OutputStream output = Files.newOutputStream(temp)) {
@@ -84,6 +91,32 @@ public final class FileBackedRequestWrapper extends HttpServletRequestWrapper im
 		file = temp;
 		size = count;
 		this.deadline = deadline;
+	}
+
+	private static Path stagingDirectory() throws IOException {
+		Path base = Files.createDirectories(Paths.get(Para.getConfig().importStagingDir())).toRealPath();
+		UserPrincipal owner = base.getFileSystem().getUserPrincipalLookupService()
+				.lookupPrincipalByName(System.getProperty("user.name"));
+		Set<PosixFilePermission> basePermissions = Files.getPosixFilePermissions(base, LinkOption.NOFOLLOW_LINKS);
+		if (!Files.getOwner(base, LinkOption.NOFOLLOW_LINKS).equals(owner)
+				|| basePermissions.contains(PosixFilePermission.GROUP_WRITE)
+				|| basePermissions.contains(PosixFilePermission.OTHERS_WRITE)) {
+			throw new IOException("Import staging base directory is not safely owned.");
+		}
+		Path directory = base.resolve("para-import-staging");
+		try {
+			Files.createDirectory(directory,
+					PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
+		} catch (FileAlreadyExistsException e) {
+			// Validate existing directories before using them.
+		}
+		if (!Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)
+				|| !Files.getPosixFilePermissions(directory, LinkOption.NOFOLLOW_LINKS)
+						.equals(PosixFilePermissions.fromString("rwx------"))
+				|| !Files.getOwner(directory, LinkOption.NOFOLLOW_LINKS).equals(owner)) {
+			throw new IOException("Import staging directory is not private or is not owned by the server user.");
+		}
+		return directory;
 	}
 
 	@Override

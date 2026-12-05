@@ -2798,6 +2798,17 @@ public class ParaConfig extends Config {
 	}
 
 	/**
+	 * Base directory for private backup import staging files.
+	 * @return the staging base directory
+	 */
+	@Documented(position = 1789, identifier = "import_staging_dir", value = "./data",
+			category = "Miscellaneous",
+			description = "Base directory for private backup import staging files.")
+	public String importStagingDir() {
+		return getConfigParam("import_staging_dir", "./data");
+	}
+
+	/**
 	 * Maximum decompressed size of one backup entry in bytes.
 	 * @return the entry limit
 	 */

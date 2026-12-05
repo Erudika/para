@@ -8,9 +8,13 @@
 package com.erudika.para.server.utils;
 
 import jakarta.servlet.http.HttpServletRequest;
+import com.erudika.para.core.utils.Para;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -20,9 +24,19 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.parallel.Execution;
+import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.mockito.Mockito;
 
+@Execution(ExecutionMode.SAME_THREAD)
 public class FileBackedRequestWrapperTest {
+
+	@BeforeAll
+	public static void initializeConfig() {
+		Para.getConfig().importStagingDir();
+	}
 
 	@Test
 	public void permitsRepeatedReadsAtTheLimit() throws Exception {
@@ -109,5 +123,67 @@ public class FileBackedRequestWrapperTest {
 		}
 		assertTrue(finished.await(1, TimeUnit.SECONDS));
 		assertInstanceOf(ImportDeadline.ExpiredException.class, result.get());
+	}
+
+	@Test
+	public void stagesOnlyInsideConfiguredDataDirectory(@TempDir Path data) throws Exception {
+		System.setProperty("para.import_staging_dir", data.toString());
+		try {
+			HttpServletRequest request = Mockito.mock(HttpServletRequest.class);
+			Mockito.when(request.getInputStream()).thenReturn(
+					new BufferedServletInputStream(new ByteArrayInputStream(new byte[]{1, 2, 3})));
+			Path staging = data.resolve("para-import-staging");
+			try (FileBackedRequestWrapper wrapped = new FileBackedRequestWrapper(request, 3)) {
+				try (var files = Files.list(staging)) {
+					assertTrue(files.anyMatch(path -> path.getFileName().toString().startsWith("para-import-")));
+				}
+			}
+			try (var files = Files.list(staging)) {
+				assertFalse(files.anyMatch(path -> path.getFileName().toString().startsWith("para-import-")));
+			}
+		} finally {
+			System.clearProperty("para.import_staging_dir");
+		}
+	}
+
+	@Test
+	public void rejectsSymlinkStagingDirectory(@TempDir Path data) throws Exception {
+		Path target = Files.createDirectory(data.resolve("other"));
+		Files.createSymbolicLink(data.resolve("para-import-staging"), target);
+		System.setProperty("para.import_staging_dir", data.toString());
+		try {
+			HttpServletRequest request = Mockito.mock(HttpServletRequest.class);
+			assertThrows(IOException.class, () -> new FileBackedRequestWrapper(request, 10));
+			try (var files = Files.list(target)) {
+				assertFalse(files.findAny().isPresent());
+			}
+		} finally {
+			System.clearProperty("para.import_staging_dir");
+		}
+	}
+
+	@Test
+	public void rejectsNonPrivateStagingDirectory(@TempDir Path data) throws Exception {
+		Path staging = Files.createDirectory(data.resolve("para-import-staging"));
+		Files.setPosixFilePermissions(staging, PosixFilePermissions.fromString("rwxr-x---"));
+		System.setProperty("para.import_staging_dir", data.toString());
+		try {
+			HttpServletRequest request = Mockito.mock(HttpServletRequest.class);
+			assertThrows(IOException.class, () -> new FileBackedRequestWrapper(request, 10));
+		} finally {
+			System.clearProperty("para.import_staging_dir");
+		}
+	}
+
+	@Test
+	public void rejectsWritableDataDirectory(@TempDir Path data) throws Exception {
+		Files.setPosixFilePermissions(data, PosixFilePermissions.fromString("rwxrwx---"));
+		System.setProperty("para.import_staging_dir", data.toString());
+		try {
+			HttpServletRequest request = Mockito.mock(HttpServletRequest.class);
+			assertThrows(IOException.class, () -> new FileBackedRequestWrapper(request, 10));
+		} finally {
+			System.clearProperty("para.import_staging_dir");
+		}
 	}
 }
