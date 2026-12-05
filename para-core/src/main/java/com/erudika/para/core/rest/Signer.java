@@ -23,6 +23,7 @@ import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.net.URI;
 import java.net.URL;
+import java.security.MessageDigest;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -116,13 +117,15 @@ public final class Signer {
 		}
 
 		try {
-			final String contentHashString;
-			byte[] requestBody = entity == null ? null : entity.readAllBytes();
-			if (requestBody == null || requestBody.length == 0) {
-				contentHashString = AwsSignatureVersion4.EMPTY_BODY_SHA256;
-			} else {
-				contentHashString = Util.toHex(Util.sha256(requestBody));
+			MessageDigest digest = MessageDigest.getInstance("SHA-256");
+			if (entity != null) {
+				byte[] buffer = new byte[8192];
+				int bytesRead;
+				while ((bytesRead = entity.read(buffer)) != -1) {
+					digest.update(buffer, 0, bytesRead);
+				}
 			}
+			String contentHashString = Util.toHex(digest.digest());
 			URL endpointURL = URI.create(endpoint + urlEncodeExceptSlashes(resourcePath, doubleUrlEncodePath)).toURL();
 
 			// https://github.com/davidmoten/aws-lightweight-client-java/pull/232
