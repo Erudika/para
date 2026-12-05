@@ -53,14 +53,18 @@ import static com.erudika.para.server.security.SecurityUtils.getPrincipalApp;
 import com.erudika.para.server.utils.HealthUtils;
 import com.erudika.para.server.utils.HttpUtils;
 import com.fasterxml.jackson.core.JsonGenerator;
+import com.fasterxml.jackson.core.JsonFactory;
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.core.JsonToken;
+import com.fasterxml.jackson.core.StreamReadConstraints;
+import com.fasterxml.jackson.core.exc.StreamConstraintsException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.MapperFeature;
 import com.fasterxml.jackson.databind.ObjectReader;
 import com.fasterxml.jackson.databind.ObjectWriter;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.databind.json.JsonMapper;
+import com.fasterxml.jackson.databind.util.TokenBuffer;
 import com.nimbusds.jwt.SignedJWT;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -1352,6 +1356,8 @@ public final class Api1 {
 			long maxTotalBytes = Para.getConfig().importMaxTotalBytes();
 			long maxEntries = Para.getConfig().importMaxEntries();
 			long maxObjects = Para.getConfig().importMaxObjects();
+			long maxObjectBytes = Para.getConfig().importMaxObjectBytes();
+			long maxBatchBytes = Para.getConfig().importMaxBatchBytes();
 			String importFilename = filename == null
 					? app.getAppIdentifier().trim() + "_backup.zip" : filename;
 			Sysprop s = new Sysprop();
@@ -1360,6 +1366,7 @@ public final class Api1 {
 				ZipEntry zipEntry;
 				List<ParaObject> toCreate = new LinkedList<>();
 				long[] totalBytes = {0};
+				long[] pendingBudget = {0, 0};
 				long entries = 0;
 				while ((zipEntry = zipIn.getNextEntry()) != null) {
 					if (++entries > maxEntries) {
@@ -1368,7 +1375,7 @@ public final class Api1 {
 					InputStream entry = new ImportEntryStream(zipIn, maxEntryBytes, maxTotalBytes, totalBytes);
 					if (zipEntry.getName().endsWith(".json")) {
 						count = Math.addExact(count, importEntry(entry, reader, app, importBatchSize,
-								toCreate, maxObjects - count));
+								toCreate, maxObjects - count, maxObjectBytes, maxBatchBytes, pendingBudget));
 					}
 					byte[] discard = new byte[8192];
 					int drained;
@@ -1391,7 +1398,7 @@ public final class Api1 {
 				return ResponseEntity.ok(s);
 			} catch (Exception e) {
 				for (Throwable cause = e; cause != null; cause = cause.getCause()) {
-					if (cause instanceof ImportLimitException) {
+					if (cause instanceof ImportLimitException || cause instanceof StreamConstraintsException) {
 						return getStatusResponse(HttpStatus.PAYLOAD_TOO_LARGE, "Import exceeds configured limits.");
 					}
 				}
@@ -1402,9 +1409,13 @@ public final class Api1 {
 	}
 
 	private int importEntry(InputStream entry, ObjectReader reader, App app, int batchSize,
-			List<ParaObject> pending, long remainingObjects) throws IOException {
+			List<ParaObject> pending, long remainingObjects, long maxObjectBytes, long maxBatchBytes,
+			long[] pendingBudget) throws IOException {
 		int count = 0;
-		try (JsonParser parser = ParaObjectUtils.getJsonMapper().getFactory().createParser(entry)) {
+		JsonFactory factory = ParaObjectUtils.getJsonMapper().getFactory().copy();
+		factory.setStreamReadConstraints(StreamReadConstraints.builder().maxNestingDepth(128)
+				.maxStringLength((int) maxObjectBytes).maxNameLength((int) maxObjectBytes).build());
+		try (JsonParser parser = factory.createParser(entry)) {
 			if (parser.nextToken() != JsonToken.START_ARRAY) {
 				throw new IOException("Import entry must contain an array.");
 			}
@@ -1416,15 +1427,27 @@ public final class Api1 {
 				if (count >= remainingObjects) {
 					throw new ImportLimitException();
 				}
-				Map<String, Object> object = reader.readValue(parser);
-				ParaObject converted = ParaObjectUtils.setAnnotatedFields(object);
-				if (converted == null) {
-					throw new IOException("Invalid import object.");
+				long[] objectBudget = new long[2];
+				ParaObject converted = readImportObject(parser, reader, maxObjectBytes, objectBudget);
+				if (objectBudget[0] > maxBatchBytes || objectBudget[1] > 65536) {
+					throw new ImportLimitException();
+				}
+				if (!pending.isEmpty() && (pending.size() >= batchSize
+						|| pendingBudget[0] > maxBatchBytes - objectBudget[0]
+						|| pendingBudget[1] > 65536 - objectBudget[1])) {
+					getDAO().createAll(app.getAppIdentifier(), pending);
+					pending.clear();
+					pendingBudget[0] = 0;
+					pendingBudget[1] = 0;
 				}
 				pending.add(converted);
+				pendingBudget[0] += objectBudget[0];
+				pendingBudget[1] += objectBudget[1];
 				if (pending.size() >= batchSize) {
 					getDAO().createAll(app.getAppIdentifier(), pending);
 					pending.clear();
+					pendingBudget[0] = 0;
+					pendingBudget[1] = 0;
 				}
 				count = Math.addExact(count, 1);
 			}
@@ -1433,6 +1456,47 @@ public final class Api1 {
 			}
 		}
 		return count;
+	}
+
+	private ParaObject readImportObject(JsonParser parser, ObjectReader reader, long maxBytes, long[] budget)
+			throws IOException {
+		long start = parser.currentTokenLocation().getByteOffset();
+		if (start < 0) {
+			throw new IOException("Import JSON must use UTF-8.");
+		}
+		int depth = 0;
+		try (TokenBuffer tokens = new TokenBuffer(parser)) {
+			do {
+				JsonToken token = parser.currentToken();
+				if (token == null) {
+					throw new IOException("Incomplete import object.");
+				}
+				if (++budget[1] > 16384) {
+					throw new ImportLimitException();
+				}
+				if (token == JsonToken.START_OBJECT || token == JsonToken.START_ARRAY) {
+					depth++;
+				} else if (token == JsonToken.END_OBJECT || token == JsonToken.END_ARRAY) {
+					depth--;
+				}
+				tokens.copyCurrentEvent(parser);
+				budget[0] = parser.currentLocation().getByteOffset() - start;
+				if (budget[0] < 0 || budget[0] > maxBytes) {
+					throw new ImportLimitException();
+				}
+				if (depth > 0) {
+					parser.nextToken();
+				}
+			} while (depth > 0);
+			try (JsonParser buffered = tokens.asParserOnFirstToken()) {
+				Map<String, Object> object = reader.readValue(buffered);
+				ParaObject converted = ParaObjectUtils.setAnnotatedFields(object);
+				if (converted == null) {
+					throw new IOException("Invalid import object.");
+				}
+				return converted;
+			}
+		}
 	}
 
 	private static final class ImportLimitException extends IOException {

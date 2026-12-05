@@ -2843,6 +2843,36 @@ public class ParaConfig extends Config {
 		return value;
 	}
 
+	/**
+	 * Maximum JSON size of an imported object in bytes.
+	 * @return the object size limit
+	 */
+	@Documented(position = 1786, identifier = "import_max_object_bytes", value = "1048576",
+			type = Long.class, category = "Miscellaneous",
+			description = "Maximum JSON size of an imported object in bytes (up to 16777216).")
+	public long importMaxObjectBytes() {
+		long value = positiveImportLimit("import_max_object_bytes", "1048576");
+		if (value > 16777216L) {
+			throw new IllegalArgumentException("import_max_object_bytes exceeds 16777216");
+		}
+		return value;
+	}
+
+	/**
+	 * Maximum JSON size of objects retained in a batch, in bytes.
+	 * @return the batch size limit
+	 */
+	@Documented(position = 1787, identifier = "import_max_batch_bytes", value = "16777216",
+			type = Long.class, category = "Miscellaneous",
+			description = "Maximum JSON size of objects retained in an import batch, in bytes (up to 67108864).")
+	public long importMaxBatchBytes() {
+		long value = positiveImportLimit("import_max_batch_bytes", "16777216");
+		if (value > 67108864L) {
+			throw new IllegalArgumentException("import_max_batch_bytes exceeds 67108864");
+		}
+		return value;
+	}
+
 	private long positiveImportLimit(String key, String defaultValue) {
 		long value = Long.parseLong(getConfigParam(key, defaultValue));
 		if (value <= 0) {

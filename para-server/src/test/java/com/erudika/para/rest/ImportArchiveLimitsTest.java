@@ -36,6 +36,8 @@ public class ImportArchiveLimitsTest {
 		Para.getConfig().importMaxEntries();
 		Para.getConfig().importBatchSize();
 		Para.getConfig().importMaxObjects();
+		Para.getConfig().importMaxObjectBytes();
+		Para.getConfig().importMaxBatchBytes();
 	}
 
 	private byte[] archive(String name, String content) throws Exception {
@@ -220,6 +222,86 @@ public class ImportArchiveLimitsTest {
 			System.clearProperty("para.import_batch_size");
 			System.clearProperty("para.import_max_objects");
 			CoreUtils.getInstance().setDao(previous);
+		}
+	}
+
+	@Test
+	public void rejectsOversizedObjectBeforeWritingIt() throws Exception {
+		DAO previous = CoreUtils.getInstance().getDao();
+		MockDAO dao = new MockDAO();
+		CoreUtils.getInstance().setDao(dao);
+		System.setProperty("para.import_max_object_bytes", "64");
+		try {
+			MockHttpServletRequest request = new MockHttpServletRequest();
+			request.setContent(archive("backup.json",
+					"[{\"id\":\"oversized-object\",\"type\":\"sysprop\",\"name\":\"" + "x".repeat(256) + "\"}]"));
+			App app = new App("test");
+			assertEquals(413, new Api1().restoreHandler(app, "backup.zip", request).getStatusCode().value());
+			assertNull(dao.read(app.getAppIdentifier(), "oversized-object"));
+		} finally {
+			System.clearProperty("para.import_max_object_bytes");
+			CoreUtils.getInstance().setDao(previous);
+		}
+	}
+
+	@Test
+	public void flushesBatchWhenItsByteBudgetIsReached() throws Exception {
+		DAO previous = CoreUtils.getInstance().getDao();
+		MockDAO dao = new MockDAO();
+		CoreUtils.getInstance().setDao(dao);
+		System.setProperty("para.import_batch_size", "100");
+		System.setProperty("para.import_max_batch_bytes", "50");
+		System.setProperty("para.import_max_object_bytes", "80");
+		try {
+			MockHttpServletRequest request = new MockHttpServletRequest();
+			request.setContent(archive("backup.json", "["
+					+ "{\"id\":\"batch-first\",\"type\":\"sysprop\"},"
+					+ "{\"id\":\"batch-second\",\"type\":\"sysprop\"}, INVALID]"));
+			App app = new App("test");
+			assertEquals(400, new Api1().restoreHandler(app, "backup.zip", request).getStatusCode().value());
+			assertNotNull(dao.read(app.getAppIdentifier(), "batch-first"));
+		} finally {
+			System.clearProperty("para.import_batch_size");
+			System.clearProperty("para.import_max_batch_bytes");
+			System.clearProperty("para.import_max_object_bytes");
+			CoreUtils.getInstance().setDao(previous);
+		}
+	}
+
+	@Test
+	public void appliesObjectLimitToUtf8BytesAtTheBoundary() throws Exception {
+		DAO previous = CoreUtils.getInstance().getDao();
+		CoreUtils.getInstance().setDao(new MockDAO());
+		String object = "{\"id\":\"boundary-é\",\"type\":\"sysprop\"}";
+		int length = object.getBytes(StandardCharsets.UTF_8).length;
+		try {
+			System.setProperty("para.import_max_object_bytes", Integer.toString(length));
+			MockHttpServletRequest request = new MockHttpServletRequest();
+			request.setContent(archive("backup.json", "[" + object + "]"));
+			assertEquals(200, new Api1().restoreHandler(new App("test"), "backup.zip", request)
+					.getStatusCode().value());
+			System.setProperty("para.import_max_object_bytes", Integer.toString(length - 1));
+			MockHttpServletRequest oversized = new MockHttpServletRequest();
+			oversized.setContent(archive("backup.json", "[" + object + "]"));
+			assertEquals(413, new Api1().restoreHandler(new App("test"), "backup.zip", oversized)
+					.getStatusCode().value());
+		} finally {
+			System.clearProperty("para.import_max_object_bytes");
+			CoreUtils.getInstance().setDao(previous);
+		}
+	}
+
+	@Test
+	public void rejectsExcessiveObjectTokenCountAndNesting() throws Exception {
+		String[] inputs = {
+			"[{\"values\":[" + "0,".repeat(17000) + "0]}]",
+			"[{\"value\":" + "[".repeat(129) + "0" + "]".repeat(129) + "}]"
+		};
+		for (String json : inputs) {
+			MockHttpServletRequest request = new MockHttpServletRequest();
+			request.setContent(archive("backup.json", json));
+			assertEquals(413, new Api1().restoreHandler(new App("test"), "backup.zip", request)
+					.getStatusCode().value());
 		}
 	}
 }
