@@ -1337,7 +1337,7 @@ public final class Api1 {
 		if (app == null) {
 			return getStatusResponse(HttpStatus.NOT_FOUND, "App not found.");
 		}
-		return respondToClient(req, () -> {
+		return respondToClient(req, false, () -> {
 			ObjectReader reader = ParaObjectUtils.getJsonMapper()
 					.readerFor(new TypeReference<List<Map<String, Object>>>() {
 					});
@@ -1701,7 +1701,12 @@ public final class Api1 {
 	}
 
 	private ResponseEntity<?> respondToClient(HttpServletRequest req, Callable<ResponseEntity<?>> r) {
-		if ("true".equals(req.getHeader("X-Para-Respond-Immediately"))) {
+		return respondToClient(req, true, r);
+	}
+
+	private ResponseEntity<?> respondToClient(HttpServletRequest req, boolean allowImmediate,
+			Callable<ResponseEntity<?>> r) {
+		if (allowImmediate && "true".equals(req.getHeader("X-Para-Respond-Immediately"))) {
 			Para.getExecutorService().submit(r);
 			return ResponseEntity.ok().build();
 		} else {
