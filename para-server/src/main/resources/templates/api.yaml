@@ -622,7 +622,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '413':
-          description: The compressed import exceeds the configured size limit.
+          description: The import exceeds a configured compressed size, decompressed size or entry count limit.
         '429':
           description: Another import is in progress on this server.
       summary: Import app data

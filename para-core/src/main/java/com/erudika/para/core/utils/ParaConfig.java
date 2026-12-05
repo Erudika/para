@@ -2798,6 +2798,46 @@ public class ParaConfig extends Config {
 	}
 
 	/**
+	 * Maximum decompressed size of one backup entry in bytes.
+	 * @return the entry limit
+	 */
+	@Documented(position = 1782, identifier = "import_max_entry_bytes", value = "8589934592",
+			type = Long.class, category = "Miscellaneous",
+			description = "Maximum decompressed size of one backup entry in bytes.")
+	public long importMaxEntryBytes() {
+		return positiveImportLimit("import_max_entry_bytes", "8589934592");
+	}
+
+	/**
+	 * Maximum total decompressed size of a backup in bytes.
+	 * @return the archive limit
+	 */
+	@Documented(position = 1783, identifier = "import_max_total_bytes", value = "8589934592",
+			type = Long.class, category = "Miscellaneous",
+			description = "Maximum total decompressed size of a backup in bytes.")
+	public long importMaxTotalBytes() {
+		return positiveImportLimit("import_max_total_bytes", "8589934592");
+	}
+
+	/**
+	 * Maximum number of entries in a backup.
+	 * @return the entry count limit
+	 */
+	@Documented(position = 1784, identifier = "import_max_entries", value = "100000",
+			type = Long.class, category = "Miscellaneous", description = "Maximum number of entries in a backup.")
+	public long importMaxEntries() {
+		return positiveImportLimit("import_max_entries", "100000");
+	}
+
+	private long positiveImportLimit(String key, String defaultValue) {
+		long value = Long.parseLong(getConfigParam(key, defaultValue));
+		if (value <= 0) {
+			throw new IllegalArgumentException(key + " must be positive");
+		}
+		return value;
+	}
+
+	/**
 	 * Enable/disable the GZIP filter for compressing API response entities.
 	 * @return true if GZIP is enabled
 	 */

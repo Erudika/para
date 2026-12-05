@@ -1343,6 +1343,9 @@ public final class Api1 {
 					});
 			int count = 0;
 			int importBatchSize = Para.getConfig().importBatchSize();
+			long maxEntryBytes = Para.getConfig().importMaxEntryBytes();
+			long maxTotalBytes = Para.getConfig().importMaxTotalBytes();
+			long maxEntries = Para.getConfig().importMaxEntries();
 			String importFilename = filename == null
 					? app.getAppIdentifier().trim() + "_backup.zip" : filename;
 			Sysprop s = new Sysprop();
@@ -1350,19 +1353,28 @@ public final class Api1 {
 			try (InputStream inputStream = req.getInputStream(); ZipInputStream zipIn = new ZipInputStream(inputStream)) {
 				ZipEntry zipEntry;
 				List<ParaObject> toCreate = new LinkedList<>();
+				long[] totalBytes = {0};
+				long entries = 0;
 				while ((zipEntry = zipIn.getNextEntry()) != null) {
+					if (++entries > maxEntries) {
+						throw new ImportLimitException();
+					}
+					InputStream entry = new ImportEntryStream(zipIn, maxEntryBytes, maxTotalBytes, totalBytes);
 					if (zipEntry.getName().endsWith(".json")) {
-						List<Map<String, Object>> objects = reader.readValue(new FilterInputStream(zipIn) {
-							public void close() throws IOException {
-								zipIn.closeEntry();
-							}
-						});
+						List<Map<String, Object>> objects = reader.readValue(entry);
 						objects.forEach(o -> toCreate.add(ParaObjectUtils.setAnnotatedFields(o)));
 						if (toCreate.size() >= importBatchSize) {
 							getDAO().createAll(app.getAppIdentifier(), toCreate);
 							toCreate.clear();
 						}
 						count += objects.size();
+					}
+					byte[] discard = new byte[8192];
+					int drained;
+					while ((drained = entry.read(discard)) != -1) {
+						if (drained == 0) {
+							throw new IOException("Unable to read import entry.");
+						}
 					}
 				}
 				if (!toCreate.isEmpty()) {
@@ -1377,10 +1389,61 @@ public final class Api1 {
 				}
 				return ResponseEntity.ok(s);
 			} catch (Exception e) {
+				for (Throwable cause = e; cause != null; cause = cause.getCause()) {
+					if (cause instanceof ImportLimitException) {
+						return getStatusResponse(HttpStatus.PAYLOAD_TOO_LARGE, "Import exceeds configured limits.");
+					}
+				}
 				logger.error("Failed to import " + importFilename, e);
 				return getStatusResponse(HttpStatus.BAD_REQUEST, "Import failed - " + e.getMessage());
 			}
 		});
+	}
+
+	private static final class ImportLimitException extends IOException {
+		private static final long serialVersionUID = 1L;
+	}
+
+	private static final class ImportEntryStream extends FilterInputStream {
+		private final long entryLimit;
+		private final long totalLimit;
+		private final long[] total;
+		private long entryBytes;
+
+		ImportEntryStream(InputStream in, long entryLimit, long totalLimit, long[] total) {
+			super(in);
+			this.entryLimit = entryLimit;
+			this.totalLimit = totalLimit;
+			this.total = total;
+		}
+
+		@Override
+		public int read() throws IOException {
+			byte[] single = new byte[1];
+			return read(single, 0, 1) == -1 ? -1 : single[0] & 0xff;
+		}
+
+		@Override
+		public int read(byte[] b, int off, int len) throws IOException {
+			if (len == 0) {
+				return 0;
+			}
+			long remaining = Math.min(entryLimit - entryBytes, totalLimit - total[0]);
+			int n = in.read(b, off, (int) Math.min(len, remaining < len ? remaining + 1 : len));
+			if (n > remaining) {
+				throw new ImportLimitException();
+			}
+			if (n > 0) {
+				entryBytes += n;
+				total[0] += n;
+			}
+			return n;
+		}
+
+		@Override
+		public void close() {
+			// The enclosing import owns the ZIP stream.
+		}
 	}
 
 	/**
