@@ -23,7 +23,9 @@ import com.erudika.para.core.rest.Signer;
 import com.erudika.para.core.utils.Para;
 import com.erudika.para.core.utils.Utils;
 import com.erudika.para.server.rest.RestUtils;
+import com.erudika.para.server.ParaServer;
 import com.erudika.para.server.utils.BufferedRequestWrapper;
+import com.erudika.para.server.utils.FileBackedRequestWrapper;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.ServletRequest;
@@ -32,6 +34,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.Date;
+import java.util.concurrent.Semaphore;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -48,6 +51,7 @@ import org.springframework.web.filter.GenericFilterBean;
 public class RestAuthFilter extends GenericFilterBean implements InitializingBean {
 
 	private static final Logger LOG = LoggerFactory.getLogger(SecurityUtils.class);
+	private static final Semaphore IMPORT_CAPACITY = new Semaphore(1);
 	private final boolean apiSecurityEnabled;
 
 	/**
@@ -76,11 +80,35 @@ public class RestAuthFilter extends GenericFilterBean implements InitializingBea
 	@Override
 	public void doFilter(ServletRequest req, ServletResponse res, FilterChain chain)
 			throws IOException, ServletException {
+		HttpServletRequest incoming = (HttpServletRequest) req;
+		HttpServletResponse response = (HttpServletResponse) res;
+		if (HttpMethod.PUT.matches(incoming.getMethod())
+				&& (ParaServer.API_PATH + "/_import").equals(incoming.getServletPath())) {
+			if (!IMPORT_CAPACITY.tryAcquire()) {
+				RestUtils.returnStatusResponse(response, 429, "Another import is in progress.");
+				return;
+			}
+			try {
+				try (FileBackedRequestWrapper staged = new FileBackedRequestWrapper(incoming,
+						Para.getConfig().importMaxCompressedBytes())) {
+					filterRequest(staged, response, chain);
+				} catch (FileBackedRequestWrapper.BodyTooLargeException e) {
+					RestUtils.returnStatusResponse(response, 413, "Import request is too large.");
+				}
+			} finally {
+				IMPORT_CAPACITY.release();
+			}
+			return;
+		}
+		filterRequest(incoming, response, chain);
+	}
+
+	private void filterRequest(HttpServletRequest incoming, HttpServletResponse response, FilterChain chain)
+			throws IOException, ServletException {
 		// We must wrap the request in order to read the InputStream twice:
 		// - first read - used to calculate the signature
 		// - second read - used as request payload
-		HttpServletRequest request = (HttpServletRequest) req;
-		HttpServletResponse response = (HttpServletResponse) res;
+		HttpServletRequest request = incoming;
 		boolean proceed = true;
 		try {
 			// users are allowed to GET '/_me' - used on the client-side for checking authentication
@@ -89,11 +117,13 @@ public class RestAuthFilter extends GenericFilterBean implements InitializingBea
 			boolean isGuest = RestUtils.isAnonymousRequest(request);
 
 			if (isGuest && RestRequestMatcher.INSTANCE.matches(request)) {
-				proceed = guestAuthRequestHandler(appid, (HttpServletRequest) req, response);
+				proceed = guestAuthRequestHandler(appid, request, response);
 			} else if (!isApp && RestRequestMatcher.INSTANCE.matches(request)) {
-				proceed = userAuthRequestHandler((HttpServletRequest) req, response);
+				proceed = userAuthRequestHandler(request, response);
 			} else if (isApp && RestRequestMatcher.INSTANCE_STRICT.matches(request)) {
-				request = new BufferedRequestWrapper(request);
+				if (!(request instanceof FileBackedRequestWrapper)) {
+					request = new BufferedRequestWrapper(request);
+				}
 				proceed = appAuthRequestHandler(appid, request, response);
 			}
 		} catch (Exception e) {
@@ -101,7 +131,7 @@ public class RestAuthFilter extends GenericFilterBean implements InitializingBea
 		}
 
 		if (proceed || !apiSecurityEnabled) {
-			chain.doFilter(request, res);
+			chain.doFilter(request, response);
 		}
 	}
 

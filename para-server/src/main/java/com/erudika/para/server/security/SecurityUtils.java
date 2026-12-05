@@ -493,16 +493,14 @@ public final class SecurityUtils {
 		String path = incoming.getRequestURI(); // DO NOT USE req.getServletPath() here!
 		String endpoint = Strings.CI.removeEnd(incoming.getRequestURL().toString(), path);
 		String httpMethod = incoming.getMethod();
-		InputStream entity;
-		try {
-			entity = incoming.getInputStream();
+		Map<String, String> sig;
+		try (InputStream entity = incoming.getInputStream()) {
+			Signer signer = new Signer();
+			sig = signer.sign(httpMethod, endpoint, path, headers, params, entity, accessKey, secretKey);
 		} catch (IOException ex) {
-			logger.error(null, ex);
-			entity = null;
+			logger.error("Failed to read signed request.", ex);
+			return false;
 		}
-
-		Signer signer = new Signer();
-		Map<String, String> sig = signer.sign(httpMethod, endpoint, path, headers, params, entity, accessKey, secretKey);
 
 		String auth2 = sig.get(HttpHeaders.AUTHORIZATION);
 		String recreatedSig = StringUtils.substringAfter(auth2, "Signature=");

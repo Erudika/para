@@ -621,9 +621,14 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          description: The compressed import exceeds the configured size limit.
+        '429':
+          description: Another import is in progress on this server.
       summary: Import app data
       description: Imports a previously exported ZIP archive and overwrites existing objects. The request must use
-        `application/zip`.
+        `application/zip`. Imports are processed synchronously even when `X-Para-Respond-Immediately` is set.
+        One import may run at a time per server. The compressed request is temporarily stored on disk.
       requestBody:
         required: true
         description: ZIP archive to import.

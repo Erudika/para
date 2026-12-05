@@ -2780,6 +2780,24 @@ public class ParaConfig extends Config {
 	}
 
 	/**
+	 * Maximum compressed size of a backup import, in bytes.
+	 * @return the maximum compressed request size
+	 */
+	@Documented(position = 1781,
+			identifier = "import_max_compressed_bytes",
+			value = "1610612736",
+			type = Long.class,
+			category = "Miscellaneous",
+			description = "Maximum compressed size of a backup import, in bytes.")
+	public long importMaxCompressedBytes() {
+		long value = Long.parseLong(getConfigParam("import_max_compressed_bytes", "1610612736"));
+		if (value <= 0) {
+			throw new IllegalArgumentException("import_max_compressed_bytes must be positive");
+		}
+		return value;
+	}
+
+	/**
 	 * Enable/disable the GZIP filter for compressing API response entities.
 	 * @return true if GZIP is enabled
 	 */
