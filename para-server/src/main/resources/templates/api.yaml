@@ -634,6 +634,7 @@ paths:
         `application/zip`. Imports are processed synchronously even when `X-Para-Respond-Immediately` is set.
         One import may run at a time per server. The compressed request is temporarily stored on disk.
         Imports are not transactional; objects in completed batches remain written if a later error occurs.
+        The summary count is the number of objects processed; the database interface does not confirm individual writes.
         Object and batch limits count JSON input bytes, not actual heap usage. Each object is also limited to
         16384 JSON tokens and 128 levels of nesting; a batch is limited to 65536 tokens.
         Archives with no readable entries are rejected.

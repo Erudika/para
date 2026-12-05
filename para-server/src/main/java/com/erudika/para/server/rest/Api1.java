@@ -1402,10 +1402,10 @@ public final class Api1 {
 				s.setCreatorid(app.getAppIdentifier());
 				s.setName(importFilename);
 				s.addProperty("count", count);
-				if (count > 0) {
-					getDAO().create(app.getAppIdentifier(), s);
+				if (count > 0 && getDAO().create(app.getAppIdentifier(), s) == null) {
+					throw new IllegalStateException("Failed to create import summary.");
 				}
-				logger.info("Imported {} objects to app '{}'", count, app.getId());
+				logger.info("Processed {} objects from import for app '{}'", count, app.getId());
 				return ResponseEntity.ok(s);
 			} catch (Exception e) {
 				return importFailure(e, app);

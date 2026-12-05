@@ -380,4 +380,19 @@ public class ImportArchiveLimitsTest {
 		assertEquals(408, new Api1().restoreHandler(new App("test"), "backup.zip", request)
 				.getStatusCode().value());
 	}
+
+	@Test
+	public void failureToCreateImportSummaryReturnsServerError() throws Exception {
+		DAO previous = CoreUtils.getInstance().getDao();
+		DAO dao = Mockito.mock(DAO.class);
+		CoreUtils.getInstance().setDao(dao);
+		try {
+			MockHttpServletRequest request = new MockHttpServletRequest();
+			request.setContent(archive("backup.json", "[{\"id\":\"item\",\"type\":\"sysprop\"}]"));
+			ResponseEntity<?> response = new Api1().restoreHandler(new App("test"), "backup.zip", request);
+			assertEquals(500, response.getStatusCode().value());
+		} finally {
+			CoreUtils.getInstance().setDao(previous);
+		}
+	}
 }
