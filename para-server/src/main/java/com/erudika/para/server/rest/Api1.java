@@ -1385,6 +1385,9 @@ public final class Api1 {
 						}
 					}
 				}
+				if (entries == 0) {
+					throw new IOException("Import archive contains no entries.");
+				}
 				if (!toCreate.isEmpty()) {
 					getDAO().createAll(app.getAppIdentifier(), toCreate);
 				}

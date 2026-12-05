@@ -634,6 +634,7 @@ paths:
         Imports are not transactional; objects in completed batches remain written if a later error occurs.
         Object and batch limits count JSON input bytes, not actual heap usage. Each object is also limited to
         16384 JSON tokens and 128 levels of nesting; a batch is limited to 65536 tokens.
+        Archives with no readable entries are rejected.
       requestBody:
         required: true
         description: ZIP archive to import.

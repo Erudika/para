@@ -15,6 +15,7 @@ import com.erudika.para.core.utils.Para;
 import com.erudika.para.server.rest.Api1;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -335,5 +336,22 @@ public class ImportArchiveLimitsTest {
 		ResponseEntity<?> response = new Api1().restoreHandler(new App("test"), "backup.zip", request);
 		assertEquals(400, response.getStatusCode().value());
 		assertFalse(String.valueOf(response.getBody()).contains("secret_input"));
+	}
+
+	@Test
+	public void rejectsInputThatHasNoReadableZipEntries() throws Exception {
+		MockHttpServletRequest request = new MockHttpServletRequest();
+		request.setContent("not a zip file".getBytes(StandardCharsets.UTF_8));
+		assertEquals(400, new Api1().restoreHandler(new App("test"), "backup.zip", request)
+				.getStatusCode().value());
+	}
+
+	@Test
+	public void rejectsTruncatedEntryData() throws Exception {
+		byte[] full = archive("backup.json", "[{\"id\":\"truncated\",\"type\":\"sysprop\"}]");
+		MockHttpServletRequest request = new MockHttpServletRequest();
+		request.setContent(Arrays.copyOf(full, full.length / 2));
+		assertEquals(400, new Api1().restoreHandler(new App("test"), "backup.zip", request)
+				.getStatusCode().value());
 	}
 }
