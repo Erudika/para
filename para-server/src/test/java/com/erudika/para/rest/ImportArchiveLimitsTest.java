@@ -17,12 +17,16 @@ import com.erudika.para.server.utils.ImportDeadline;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.parallel.Execution;
@@ -394,5 +398,50 @@ public class ImportArchiveLimitsTest {
 		} finally {
 			CoreUtils.getInstance().setDao(previous);
 		}
+	}
+
+	@Test
+	public void blockedDatabaseWriteIsNotInterruptedByDeadline() throws Exception {
+		DAO previous = CoreUtils.getInstance().getDao();
+		DAO dao = Mockito.mock(DAO.class);
+		CountDownLatch entered = new CountDownLatch(1);
+		CountDownLatch release = new CountDownLatch(1);
+		CountDownLatch finished = new CountDownLatch(1);
+		AtomicReference<ResponseEntity<?>> response = new AtomicReference<>();
+		AtomicReference<Throwable> failure = new AtomicReference<>();
+		Mockito.doAnswer(invocation -> {
+			entered.countDown();
+			if (!release.await(5, TimeUnit.SECONDS)) {
+				throw new IllegalStateException("Test database write timed out");
+			}
+			return null;
+		}).when(dao).createAll(Mockito.anyString(), Mockito.anyList());
+		CoreUtils.getInstance().setDao(dao);
+		System.setProperty("para.import_batch_size", "1");
+		MockHttpServletRequest request = new MockHttpServletRequest();
+		request.setContent(archive("backup.json", "[{\"id\":\"item\",\"type\":\"sysprop\"}]"));
+		request.setAttribute(ImportDeadline.ATTRIBUTE, new ImportDeadline(1));
+		Thread worker = new Thread(() -> {
+			try {
+				response.set(new Api1().restoreHandler(new App("test"), "backup.zip", request));
+			} catch (Throwable t) {
+				failure.set(t);
+			} finally {
+				finished.countDown();
+			}
+		});
+		worker.start();
+		try {
+			assertTrue(entered.await(2, TimeUnit.SECONDS));
+			assertFalse(finished.await(1200, TimeUnit.MILLISECONDS));
+		} finally {
+			release.countDown();
+			worker.join(5000);
+			System.clearProperty("para.import_batch_size");
+			CoreUtils.getInstance().setDao(previous);
+		}
+		assertTrue(finished.await(1, TimeUnit.SECONDS));
+		assertNull(failure.get());
+		assertEquals(408, response.get().getStatusCode().value());
 	}
 }

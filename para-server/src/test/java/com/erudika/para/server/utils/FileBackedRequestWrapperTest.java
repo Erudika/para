@@ -11,8 +11,14 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
@@ -58,5 +64,50 @@ public class FileBackedRequestWrapperTest {
 		ImportDeadline deadline = Mockito.mock(ImportDeadline.class);
 		Mockito.doThrow(new ImportDeadline.ExpiredException()).when(deadline).check();
 		assertThrows(ImportDeadline.ExpiredException.class, () -> new FileBackedRequestWrapper(request, 10, deadline));
+	}
+
+	@Test
+	public void blockedRequestReadIsNotInterruptedByDeadline() throws Exception {
+		CountDownLatch entered = new CountDownLatch(1);
+		CountDownLatch release = new CountDownLatch(1);
+		CountDownLatch finished = new CountDownLatch(1);
+		AtomicReference<Throwable> result = new AtomicReference<>();
+		HttpServletRequest request = Mockito.mock(HttpServletRequest.class);
+		BufferedServletInputStream input = new BufferedServletInputStream(new ByteArrayInputStream(new byte[0])) {
+			@Override
+			public int read(byte[] b, int offset, int length) {
+				entered.countDown();
+				try {
+					if (!release.await(5, TimeUnit.SECONDS)) {
+						throw new IllegalStateException("Test read timed out");
+					}
+				} catch (InterruptedException e) {
+					Thread.currentThread().interrupt();
+					throw new IllegalStateException(e);
+				}
+				return -1;
+			}
+		};
+		Mockito.when(request.getInputStream()).thenReturn(input);
+		ImportDeadline deadline = new ImportDeadline(1);
+		Thread worker = new Thread(() -> {
+			try (FileBackedRequestWrapper ignored = new FileBackedRequestWrapper(request, 10, deadline)) {
+				result.set(new AssertionError("Expected an expired deadline"));
+			} catch (Throwable t) {
+				result.set(t);
+			} finally {
+				finished.countDown();
+			}
+		});
+		worker.start();
+		try {
+			assertTrue(entered.await(2, TimeUnit.SECONDS));
+			assertFalse(finished.await(1200, TimeUnit.MILLISECONDS));
+		} finally {
+			release.countDown();
+			worker.join(5000);
+		}
+		assertTrue(finished.await(1, TimeUnit.SECONDS));
+		assertInstanceOf(ImportDeadline.ExpiredException.class, result.get());
 	}
 }
