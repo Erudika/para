@@ -11,15 +11,22 @@ import com.erudika.para.server.security.RestAuthFilter;
 import com.erudika.para.server.security.SecurityUtils;
 import com.erudika.para.server.utils.FileBackedRequestWrapper;
 import com.erudika.para.core.rest.Signer;
+import com.erudika.para.core.App;
+import com.erudika.para.core.persistence.DAO;
+import com.erudika.para.core.utils.CoreUtils;
 import com.erudika.para.core.utils.Para;
+import com.erudika.para.server.rest.Api1;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -31,6 +38,8 @@ import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.mockito.Mockito;
 
 @Execution(ExecutionMode.SAME_THREAD)
 public class ImportAdmissionTest {
@@ -153,5 +162,94 @@ public class ImportAdmissionTest {
 		} finally {
 			System.clearProperty("para.import_max_compressed_bytes");
 		}
+	}
+
+	@Test
+	public void signedImportPassesAuthenticationAndRestores() throws Exception {
+		DAO previous = CoreUtils.getInstance().getDao();
+		DAO dao = Mockito.mock(DAO.class);
+		App app = new App("import-test");
+		app.setSecret("test-secret");
+		Mockito.when(dao.read(Mockito.anyString())).thenReturn(app);
+		CoreUtils.getInstance().setDao(dao);
+		try {
+			MockHttpServletRequest request = signedImport("test-secret");
+			MockHttpServletResponse response = new MockHttpServletResponse();
+			boolean[] called = {false};
+			new RestAuthFilter().doFilter(request, response, (req, res) -> {
+				called[0] = true;
+				int status = new Api1().restoreHandler(app, "backup.zip", (HttpServletRequest) req)
+						.getStatusCode().value();
+				((MockHttpServletResponse) res).setStatus(status);
+			});
+			assertTrue(called[0]);
+			assertEquals(200, response.getStatus());
+		} finally {
+			SecurityContextHolder.clearContext();
+			CoreUtils.getInstance().setDao(previous);
+		}
+	}
+
+	@Test
+	public void invalidSignatureCannotReachRestore() throws Exception {
+		DAO previous = CoreUtils.getInstance().getDao();
+		DAO dao = Mockito.mock(DAO.class);
+		App app = new App("import-test");
+		app.setSecret("test-secret");
+		Mockito.when(dao.read(Mockito.anyString())).thenReturn(app);
+		CoreUtils.getInstance().setDao(dao);
+		try {
+			MockHttpServletRequest request = signedImport("wrong-secret");
+			MockHttpServletResponse response = new MockHttpServletResponse();
+			boolean[] called = {false};
+			new RestAuthFilter().doFilter(request, response, (req, res) -> called[0] = true);
+			assertFalse(called[0]);
+			assertEquals(403, response.getStatus());
+		} finally {
+			SecurityContextHolder.clearContext();
+			CoreUtils.getInstance().setDao(previous);
+		}
+	}
+
+	@Test
+	public void malformedSignatureCannotReachRestore() throws Exception {
+		DAO previous = CoreUtils.getInstance().getDao();
+		DAO dao = Mockito.mock(DAO.class);
+		App app = new App("import-test");
+		app.setSecret("test-secret");
+		Mockito.when(dao.read(Mockito.anyString())).thenReturn(app);
+		CoreUtils.getInstance().setDao(dao);
+		try {
+			MockHttpServletRequest request = signedImport("test-secret");
+			String authorization = request.getHeader("Authorization");
+			request.removeHeader("Authorization");
+			request.addHeader("Authorization", authorization.replaceAll("SignedHeaders=[^,]*,\\s*", ""));
+			MockHttpServletResponse response = new MockHttpServletResponse();
+			boolean[] called = {false};
+			new RestAuthFilter().doFilter(request, response, (req, res) -> called[0] = true);
+			assertFalse(called[0]);
+			assertFalse(response.getStatus() >= 200 && response.getStatus() < 300);
+		} finally {
+			SecurityContextHolder.clearContext();
+			CoreUtils.getInstance().setDao(previous);
+		}
+	}
+
+	private MockHttpServletRequest signedImport(String secret) throws Exception {
+		ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+		try (ZipOutputStream zip = new ZipOutputStream(bytes)) {
+			zip.putNextEntry(new ZipEntry("backup.json"));
+			zip.write("[]".getBytes(StandardCharsets.UTF_8));
+			zip.closeEntry();
+		}
+		byte[] body = bytes.toByteArray();
+		MockHttpServletRequest request = new MockHttpServletRequest("PUT", "/v1/_import");
+		request.setServletPath("/v1/_import");
+		request.setContentType("application/zip");
+		request.setContent(body);
+		new Signer().sign("PUT", "http://localhost", "/v1/_import", Collections.emptyMap(),
+				Collections.emptyMap(), new ByteArrayInputStream(body), "import-test", secret)
+				.forEach(request::addHeader);
+		return request;
 	}
 }

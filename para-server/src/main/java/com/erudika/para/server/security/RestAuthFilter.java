@@ -143,6 +143,12 @@ public class RestAuthFilter extends GenericFilterBean implements InitializingBea
 		} catch (ImportDeadline.ExpiredException e) {
 			throw e;
 		} catch (Exception e) {
+			if (apiSecurityEnabled && request instanceof FileBackedRequestWrapper) {
+				SecurityContextHolder.clearContext();
+				LOG.warn("Import authorization failed ({}).", e.getClass().getSimpleName());
+				RestUtils.returnStatusResponse(response, HttpServletResponse.SC_FORBIDDEN, "Import authorization failed.");
+				return;
+			}
 			LOG.error("Failed to authorize request.", e);
 		}
 
