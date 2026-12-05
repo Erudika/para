@@ -621,6 +621,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '408':
+          description: The import exceeded its cooperative elapsed-time budget.
         '413':
           description: The import exceeds a configured size, entry count or object count limit.
         '429':
@@ -635,6 +637,7 @@ paths:
         Object and batch limits count JSON input bytes, not actual heap usage. Each object is also limited to
         16384 JSON tokens and 128 levels of nesting; a batch is limited to 65536 tokens.
         Archives with no readable entries are rejected.
+        The import duration limit is checked between operations and does not interrupt blocked reads or database calls.
       requestBody:
         required: true
         description: ZIP archive to import.

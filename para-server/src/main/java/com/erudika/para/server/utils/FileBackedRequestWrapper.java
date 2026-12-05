@@ -28,6 +28,7 @@ public final class FileBackedRequestWrapper extends HttpServletRequestWrapper im
 
 	private final Path file;
 	private final long size;
+	private final ImportDeadline deadline;
 
 	/**
 	 * Stages the request, rejecting bodies larger than the specified limit.
@@ -36,6 +37,18 @@ public final class FileBackedRequestWrapper extends HttpServletRequestWrapper im
 	 * @throws IOException if staging fails
 	 */
 	public FileBackedRequestWrapper(HttpServletRequest request, long maxBytes) throws IOException {
+		this(request, maxBytes, null);
+	}
+
+	/**
+	 * Stages a bounded request under a cooperative time budget.
+	 * @param request the incoming request
+	 * @param maxBytes the maximum number of bytes
+	 * @param deadline the time budget
+	 * @throws IOException if staging fails
+	 */
+	public FileBackedRequestWrapper(HttpServletRequest request, long maxBytes, ImportDeadline deadline)
+			throws IOException {
 		super(request);
 		if (maxBytes < 0) {
 			throw new IllegalArgumentException("Invalid body limit");
@@ -46,9 +59,14 @@ public final class FileBackedRequestWrapper extends HttpServletRequestWrapper im
 		try (InputStream input = request.getInputStream(); OutputStream output = Files.newOutputStream(temp)) {
 			byte[] buffer = new byte[8192];
 			int n;
-			while ((n = input.read(buffer, 0,
-					(int) Math.min(buffer.length, maxBytes - count < buffer.length ? maxBytes - count + 1
-							: buffer.length))) != -1) {
+			while (true) {
+				checkDeadline(deadline);
+				n = input.read(buffer, 0, (int) Math.min(buffer.length,
+						maxBytes - count < buffer.length ? maxBytes - count + 1 : buffer.length));
+				checkDeadline(deadline);
+				if (n == -1) {
+					break;
+				}
 				if (n > maxBytes - count) {
 					throw new BodyTooLargeException();
 				}
@@ -65,6 +83,7 @@ public final class FileBackedRequestWrapper extends HttpServletRequestWrapper im
 		}
 		file = temp;
 		size = count;
+		this.deadline = deadline;
 	}
 
 	@Override
@@ -75,7 +94,9 @@ public final class FileBackedRequestWrapper extends HttpServletRequestWrapper im
 
 			@Override
 			public int read() throws IOException {
+				checkDeadline(deadline);
 				int value = input.read();
+				checkDeadline(deadline);
 				if (value >= 0) {
 					remaining--;
 				}
@@ -84,7 +105,9 @@ public final class FileBackedRequestWrapper extends HttpServletRequestWrapper im
 
 			@Override
 			public int read(byte[] b, int off, int len) throws IOException {
+				checkDeadline(deadline);
 				int n = input.read(b, off, len);
+				checkDeadline(deadline);
 				if (n > 0) {
 					remaining -= n;
 				}
@@ -111,6 +134,12 @@ public final class FileBackedRequestWrapper extends HttpServletRequestWrapper im
 				input.close();
 			}
 		};
+	}
+
+	private static void checkDeadline(ImportDeadline deadline) throws IOException {
+		if (deadline != null) {
+			deadline.check();
+		}
 	}
 
 	@Override

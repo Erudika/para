@@ -2873,6 +2873,21 @@ public class ParaConfig extends Config {
 		return value;
 	}
 
+	/**
+	 * Maximum elapsed time allowed for an import, in seconds.
+	 * @return the time budget in seconds
+	 */
+	@Documented(position = 1788, identifier = "import_max_duration_sec", value = "3600",
+			type = Long.class, category = "Miscellaneous",
+			description = "Cooperative elapsed-time budget for an import in seconds (up to 86400).")
+	public long importMaxDurationSec() {
+		long value = positiveImportLimit("import_max_duration_sec", "3600");
+		if (value > 86400) {
+			throw new IllegalArgumentException("import_max_duration_sec exceeds 86400");
+		}
+		return value;
+	}
+
 	private long positiveImportLimit(String key, String defaultValue) {
 		long value = Long.parseLong(getConfigParam(key, defaultValue));
 		if (value <= 0) {

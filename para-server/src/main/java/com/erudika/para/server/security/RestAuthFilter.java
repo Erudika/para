@@ -26,6 +26,7 @@ import com.erudika.para.server.rest.RestUtils;
 import com.erudika.para.server.ParaServer;
 import com.erudika.para.server.utils.BufferedRequestWrapper;
 import com.erudika.para.server.utils.FileBackedRequestWrapper;
+import com.erudika.para.server.utils.ImportDeadline;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.ServletRequest;
@@ -90,17 +91,23 @@ public class RestAuthFilter extends GenericFilterBean implements InitializingBea
 			}
 			try {
 				long maxCompressedBytes;
+				ImportDeadline deadline;
 				try {
 					maxCompressedBytes = Para.getConfig().importMaxCompressedBytes();
+					deadline = new ImportDeadline(Para.getConfig().importMaxDurationSec());
 				} catch (RuntimeException e) {
 					LOG.error("Invalid import configuration ({}).", e.getClass().getSimpleName());
 					RestUtils.returnStatusResponse(response, 500, "Import configuration error.");
 					return;
 				}
-				try (FileBackedRequestWrapper staged = new FileBackedRequestWrapper(incoming, maxCompressedBytes)) {
+				incoming.setAttribute(ImportDeadline.ATTRIBUTE, deadline);
+				try (FileBackedRequestWrapper staged = new FileBackedRequestWrapper(incoming, maxCompressedBytes,
+						deadline)) {
 					filterRequest(staged, response, chain);
 				} catch (FileBackedRequestWrapper.BodyTooLargeException e) {
 					RestUtils.returnStatusResponse(response, 413, "Import request is too large.");
+				} catch (ImportDeadline.ExpiredException e) {
+					RestUtils.returnStatusResponse(response, 408, "Import time limit exceeded.");
 				}
 			} finally {
 				IMPORT_CAPACITY.release();
@@ -133,12 +140,22 @@ public class RestAuthFilter extends GenericFilterBean implements InitializingBea
 				}
 				proceed = appAuthRequestHandler(appid, request, response);
 			}
+		} catch (ImportDeadline.ExpiredException e) {
+			throw e;
 		} catch (Exception e) {
 			LOG.error("Failed to authorize request.", e);
 		}
 
 		if (proceed || !apiSecurityEnabled) {
+			checkImportDeadline(request);
 			chain.doFilter(request, response);
+		}
+	}
+
+	private void checkImportDeadline(HttpServletRequest request) throws ImportDeadline.ExpiredException {
+		Object deadline = request.getAttribute(ImportDeadline.ATTRIBUTE);
+		if (deadline instanceof ImportDeadline) {
+			((ImportDeadline) deadline).check();
 		}
 	}
 
@@ -207,7 +224,8 @@ public class RestAuthFilter extends GenericFilterBean implements InitializingBea
 		return false;
 	}
 
-	private boolean appAuthRequestHandler(String appid, HttpServletRequest request, HttpServletResponse response) {
+	private boolean appAuthRequestHandler(String appid, HttpServletRequest request, HttpServletResponse response)
+			throws ImportDeadline.ExpiredException {
 		String date = RestUtils.extractDate(request);
 		Date d = Signer.parseAWSDate(date);
 		boolean requestExpired = (d != null) && (System.currentTimeMillis()
@@ -222,7 +240,9 @@ public class RestAuthFilter extends GenericFilterBean implements InitializingBea
 		Object[] failures = doAppChecks(app, request);
 
 		if (failures == null) {
-			if (!apiSecurityEnabled || SecurityUtils.isValidSignature(request, app.getSecret())) {
+			boolean validSignature = !apiSecurityEnabled || SecurityUtils.isValidSignature(request, app.getSecret());
+			checkImportDeadline(request);
+			if (validSignature) {
 				SecurityContextHolder.getContext().setAuthentication(new AppAuthentication(app));
 				return true;
 			}

@@ -49,4 +49,14 @@ public class FileBackedRequestWrapperTest {
 		wrapped.close();
 		assertThrows(IOException.class, wrapped::getInputStream);
 	}
+
+	@Test
+	public void rejectsStagingAfterDeadline() throws Exception {
+		HttpServletRequest request = Mockito.mock(HttpServletRequest.class);
+		Mockito.when(request.getInputStream()).thenReturn(
+				new BufferedServletInputStream(new ByteArrayInputStream(new byte[0])));
+		ImportDeadline deadline = Mockito.mock(ImportDeadline.class);
+		Mockito.doThrow(new ImportDeadline.ExpiredException()).when(deadline).check();
+		assertThrows(ImportDeadline.ExpiredException.class, () -> new FileBackedRequestWrapper(request, 10, deadline));
+	}
 }

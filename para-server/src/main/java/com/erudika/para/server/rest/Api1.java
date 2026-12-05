@@ -52,6 +52,7 @@ import com.erudika.para.server.security.SecurityUtils;
 import static com.erudika.para.server.security.SecurityUtils.getPrincipalApp;
 import com.erudika.para.server.utils.HealthUtils;
 import com.erudika.para.server.utils.HttpUtils;
+import com.erudika.para.server.utils.ImportDeadline;
 import com.fasterxml.jackson.core.JsonGenerator;
 import com.fasterxml.jackson.core.JsonFactory;
 import com.fasterxml.jackson.core.JsonParser;
@@ -1358,24 +1359,29 @@ public final class Api1 {
 			long maxObjects = Para.getConfig().importMaxObjects();
 			long maxObjectBytes = Para.getConfig().importMaxObjectBytes();
 			long maxBatchBytes = Para.getConfig().importMaxBatchBytes();
+			Object requestDeadline = req.getAttribute(ImportDeadline.ATTRIBUTE);
+			ImportDeadline deadline = requestDeadline instanceof ImportDeadline
+					? (ImportDeadline) requestDeadline : new ImportDeadline(Para.getConfig().importMaxDurationSec());
 			String importFilename = filename == null
 					? app.getAppIdentifier().trim() + "_backup.zip" : filename;
 			Sysprop s = new Sysprop();
 			s.setType("paraimport");
 			try (InputStream inputStream = req.getInputStream(); ZipInputStream zipIn = new ZipInputStream(inputStream)) {
+				deadline.check();
 				ZipEntry zipEntry;
 				List<ParaObject> toCreate = new LinkedList<>();
 				long[] totalBytes = {0};
 				long[] pendingBudget = {0, 0};
 				long entries = 0;
 				while ((zipEntry = zipIn.getNextEntry()) != null) {
+					deadline.check();
 					if (++entries > maxEntries) {
 						throw new ImportLimitException();
 					}
-					InputStream entry = new ImportEntryStream(zipIn, maxEntryBytes, maxTotalBytes, totalBytes);
+					InputStream entry = new ImportEntryStream(zipIn, maxEntryBytes, maxTotalBytes, totalBytes, deadline);
 					if (zipEntry.getName().endsWith(".json")) {
 						count = Math.addExact(count, importEntry(entry, reader, app, importBatchSize,
-								toCreate, maxObjects - count, maxObjectBytes, maxBatchBytes, pendingBudget));
+								toCreate, maxObjects - count, maxObjectBytes, maxBatchBytes, pendingBudget, deadline));
 					}
 					byte[] discard = new byte[8192];
 					int drained;
@@ -1389,8 +1395,10 @@ public final class Api1 {
 					throw new IOException("Import archive contains no entries.");
 				}
 				if (!toCreate.isEmpty()) {
+					deadline.check();
 					getDAO().createAll(app.getAppIdentifier(), toCreate);
 				}
+				deadline.check();
 				s.setCreatorid(app.getAppIdentifier());
 				s.setName(importFilename);
 				s.addProperty("count", count);
@@ -1400,24 +1408,31 @@ public final class Api1 {
 				logger.info("Imported {} objects to app '{}'", count, app.getId());
 				return ResponseEntity.ok(s);
 			} catch (Exception e) {
-				for (Throwable cause = e; cause != null; cause = cause.getCause()) {
-					if (cause instanceof ImportLimitException || cause instanceof StreamConstraintsException) {
-						return getStatusResponse(HttpStatus.PAYLOAD_TOO_LARGE, "Import exceeds configured limits.");
-					}
-				}
-				if (e instanceof IOException) {
-					logger.warn("Rejected malformed import for app '{}'.", app.getId());
-					return getStatusResponse(HttpStatus.BAD_REQUEST, "Invalid import data.");
-				}
-				logger.error("Import failed for app '{}' ({}).", app.getId(), e.getClass().getSimpleName());
-				return getStatusResponse(HttpStatus.INTERNAL_SERVER_ERROR, "Import failed.");
+				return importFailure(e, app);
 			}
 		});
 	}
 
+	private ResponseEntity<?> importFailure(Exception e, App app) {
+		for (Throwable cause = e; cause != null; cause = cause.getCause()) {
+			if (cause instanceof ImportDeadline.ExpiredException) {
+				return getStatusResponse(HttpStatus.REQUEST_TIMEOUT, "Import time limit exceeded.");
+			}
+			if (cause instanceof ImportLimitException || cause instanceof StreamConstraintsException) {
+				return getStatusResponse(HttpStatus.PAYLOAD_TOO_LARGE, "Import exceeds configured limits.");
+			}
+		}
+		if (e instanceof IOException) {
+			logger.warn("Rejected malformed import for app '{}'.", app.getId());
+			return getStatusResponse(HttpStatus.BAD_REQUEST, "Invalid import data.");
+		}
+		logger.error("Import failed for app '{}' ({}).", app.getId(), e.getClass().getSimpleName());
+		return getStatusResponse(HttpStatus.INTERNAL_SERVER_ERROR, "Import failed.");
+	}
+
 	private int importEntry(InputStream entry, ObjectReader reader, App app, int batchSize,
 			List<ParaObject> pending, long remainingObjects, long maxObjectBytes, long maxBatchBytes,
-			long[] pendingBudget) throws IOException {
+			long[] pendingBudget, ImportDeadline deadline) throws IOException {
 		int count = 0;
 		JsonFactory factory = ParaObjectUtils.getJsonMapper().getFactory().copy();
 		factory.setStreamReadConstraints(StreamReadConstraints.builder().maxNestingDepth(128)
@@ -1428,6 +1443,7 @@ public final class Api1 {
 			}
 			JsonToken token;
 			while ((token = parser.nextToken()) != JsonToken.END_ARRAY) {
+				deadline.check();
 				if (token != JsonToken.START_OBJECT) {
 					throw new IOException("Import array must contain objects.");
 				}
@@ -1435,13 +1451,14 @@ public final class Api1 {
 					throw new ImportLimitException();
 				}
 				long[] objectBudget = new long[2];
-				ParaObject converted = readImportObject(parser, reader, maxObjectBytes, objectBudget);
+				ParaObject converted = readImportObject(parser, reader, maxObjectBytes, objectBudget, deadline);
 				if (objectBudget[0] > maxBatchBytes || objectBudget[1] > 65536) {
 					throw new ImportLimitException();
 				}
 				if (!pending.isEmpty() && (pending.size() >= batchSize
 						|| pendingBudget[0] > maxBatchBytes - objectBudget[0]
 						|| pendingBudget[1] > 65536 - objectBudget[1])) {
+					deadline.check();
 					getDAO().createAll(app.getAppIdentifier(), pending);
 					pending.clear();
 					pendingBudget[0] = 0;
@@ -1451,6 +1468,7 @@ public final class Api1 {
 				pendingBudget[0] += objectBudget[0];
 				pendingBudget[1] += objectBudget[1];
 				if (pending.size() >= batchSize) {
+					deadline.check();
 					getDAO().createAll(app.getAppIdentifier(), pending);
 					pending.clear();
 					pendingBudget[0] = 0;
@@ -1465,7 +1483,8 @@ public final class Api1 {
 		return count;
 	}
 
-	private ParaObject readImportObject(JsonParser parser, ObjectReader reader, long maxBytes, long[] budget)
+	private ParaObject readImportObject(JsonParser parser, ObjectReader reader, long maxBytes, long[] budget,
+			ImportDeadline deadline)
 			throws IOException {
 		long start = parser.currentTokenLocation().getByteOffset();
 		if (start < 0) {
@@ -1474,6 +1493,7 @@ public final class Api1 {
 		int depth = 0;
 		try (TokenBuffer tokens = new TokenBuffer(parser)) {
 			do {
+				deadline.check();
 				JsonToken token = parser.currentToken();
 				if (token == null) {
 					throw new IOException("Incomplete import object.");
@@ -1514,13 +1534,15 @@ public final class Api1 {
 		private final long entryLimit;
 		private final long totalLimit;
 		private final long[] total;
+		private final ImportDeadline deadline;
 		private long entryBytes;
 
-		ImportEntryStream(InputStream in, long entryLimit, long totalLimit, long[] total) {
+		ImportEntryStream(InputStream in, long entryLimit, long totalLimit, long[] total, ImportDeadline deadline) {
 			super(in);
 			this.entryLimit = entryLimit;
 			this.totalLimit = totalLimit;
 			this.total = total;
+			this.deadline = deadline;
 		}
 
 		@Override
@@ -1531,11 +1553,13 @@ public final class Api1 {
 
 		@Override
 		public int read(byte[] b, int off, int len) throws IOException {
+			deadline.check();
 			if (len == 0) {
 				return 0;
 			}
 			long remaining = Math.min(entryLimit - entryBytes, totalLimit - total[0]);
 			int n = in.read(b, off, (int) Math.min(len, remaining < len ? remaining + 1 : len));
+			deadline.check();
 			if (n > remaining) {
 				throw new ImportLimitException();
 			}

@@ -13,6 +13,7 @@ import com.erudika.para.core.persistence.MockDAO;
 import com.erudika.para.core.utils.CoreUtils;
 import com.erudika.para.core.utils.Para;
 import com.erudika.para.server.rest.Api1;
+import com.erudika.para.server.utils.ImportDeadline;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
@@ -367,5 +368,16 @@ public class ImportArchiveLimitsTest {
 		} finally {
 			System.clearProperty("para.import_batch_size");
 		}
+	}
+
+	@Test
+	public void rejectsAnExpiredImportWithoutReadingObjects() throws Exception {
+		ImportDeadline deadline = Mockito.mock(ImportDeadline.class);
+		Mockito.doThrow(new ImportDeadline.ExpiredException()).when(deadline).check();
+		MockHttpServletRequest request = new MockHttpServletRequest();
+		request.setAttribute(ImportDeadline.ATTRIBUTE, deadline);
+		request.setContent(archive("backup.json", "[]"));
+		assertEquals(408, new Api1().restoreHandler(new App("test"), "backup.zip", request)
+				.getStatusCode().value());
 	}
 }
