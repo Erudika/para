@@ -19,6 +19,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.parallel.Execution;
@@ -34,6 +35,7 @@ public class ImportArchiveLimitsTest {
 		Para.getConfig().importMaxTotalBytes();
 		Para.getConfig().importMaxEntries();
 		Para.getConfig().importBatchSize();
+		Para.getConfig().importMaxObjects();
 	}
 
 	private byte[] archive(String name, String content) throws Exception {
@@ -164,6 +166,60 @@ public class ImportArchiveLimitsTest {
 			request.setContent(archive("backup.json", json));
 			assertEquals(400, new Api1().restoreHandler(new App("test"), "backup.zip", request)
 					.getStatusCode().value());
+		}
+	}
+
+	@Test
+	public void limitsObjectCountBeforeImportingTheNextObject() throws Exception {
+		DAO previous = CoreUtils.getInstance().getDao();
+		MockDAO dao = new MockDAO();
+		CoreUtils.getInstance().setDao(dao);
+		System.setProperty("para.import_batch_size", "1");
+		System.setProperty("para.import_max_objects", "2");
+		try {
+			MockHttpServletRequest request = new MockHttpServletRequest();
+			request.setContent(archive("backup.json", "["
+					+ "{\"id\":\"one\",\"type\":\"sysprop\"},"
+					+ "{\"id\":\"two\",\"type\":\"sysprop\"},"
+					+ "{\"id\":\"three\",\"type\":\"sysprop\"}]"));
+			App app = new App("test");
+			assertEquals(413, new Api1().restoreHandler(app, "backup.zip", request).getStatusCode().value());
+			assertNotNull(dao.read(app.getAppIdentifier(), "one"));
+			assertNotNull(dao.read(app.getAppIdentifier(), "two"));
+			assertNull(dao.read(app.getAppIdentifier(), "three"));
+		} finally {
+			System.clearProperty("para.import_batch_size");
+			System.clearProperty("para.import_max_objects");
+			CoreUtils.getInstance().setDao(previous);
+		}
+	}
+
+	@Test
+	public void limitsObjectsAcrossEntries() throws Exception {
+		ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+		try (ZipOutputStream zip = new ZipOutputStream(bytes)) {
+			for (int i = 0; i < 2; i++) {
+				zip.putNextEntry(new ZipEntry(i + ".json"));
+				zip.write(("[{\"id\":\"" + i + "\",\"type\":\"sysprop\"}]").getBytes(StandardCharsets.UTF_8));
+				zip.closeEntry();
+			}
+		}
+		DAO previous = CoreUtils.getInstance().getDao();
+		MockDAO dao = new MockDAO();
+		CoreUtils.getInstance().setDao(dao);
+		System.setProperty("para.import_batch_size", "1");
+		System.setProperty("para.import_max_objects", "1");
+		try {
+			MockHttpServletRequest request = new MockHttpServletRequest();
+			request.setContent(bytes.toByteArray());
+			App app = new App("test");
+			assertEquals(413, new Api1().restoreHandler(app, "backup.zip", request).getStatusCode().value());
+			assertNotNull(dao.read(app.getAppIdentifier(), "0"));
+			assertNull(dao.read(app.getAppIdentifier(), "1"));
+		} finally {
+			System.clearProperty("para.import_batch_size");
+			System.clearProperty("para.import_max_objects");
+			CoreUtils.getInstance().setDao(previous);
 		}
 	}
 }

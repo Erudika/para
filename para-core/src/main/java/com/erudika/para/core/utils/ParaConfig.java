@@ -2829,6 +2829,20 @@ public class ParaConfig extends Config {
 		return positiveImportLimit("import_max_entries", "100000");
 	}
 
+	/**
+	 * Maximum number of objects in a backup.
+	 * @return the object count limit
+	 */
+	@Documented(position = 1785, identifier = "import_max_objects", value = "20000000",
+			type = Long.class, category = "Miscellaneous", description = "Maximum number of objects in a backup.")
+	public long importMaxObjects() {
+		long value = positiveImportLimit("import_max_objects", "20000000");
+		if (value > Integer.MAX_VALUE) {
+			throw new IllegalArgumentException("import_max_objects exceeds the supported count");
+		}
+		return value;
+	}
+
 	private long positiveImportLimit(String key, String defaultValue) {
 		long value = Long.parseLong(getConfigParam(key, defaultValue));
 		if (value <= 0) {

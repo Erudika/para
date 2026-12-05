@@ -1345,12 +1345,13 @@ public final class Api1 {
 					});
 			int count = 0;
 			int importBatchSize = Para.getConfig().importBatchSize();
-			if (importBatchSize <= 0) {
-				throw new IllegalArgumentException("import_batch_size must be positive");
+			if (importBatchSize <= 0 || importBatchSize > 1000) {
+				throw new IllegalArgumentException("import_batch_size must be between 1 and 1000");
 			}
 			long maxEntryBytes = Para.getConfig().importMaxEntryBytes();
 			long maxTotalBytes = Para.getConfig().importMaxTotalBytes();
 			long maxEntries = Para.getConfig().importMaxEntries();
+			long maxObjects = Para.getConfig().importMaxObjects();
 			String importFilename = filename == null
 					? app.getAppIdentifier().trim() + "_backup.zip" : filename;
 			Sysprop s = new Sysprop();
@@ -1366,7 +1367,8 @@ public final class Api1 {
 					}
 					InputStream entry = new ImportEntryStream(zipIn, maxEntryBytes, maxTotalBytes, totalBytes);
 					if (zipEntry.getName().endsWith(".json")) {
-						count = Math.addExact(count, importEntry(entry, reader, app, importBatchSize, toCreate));
+						count = Math.addExact(count, importEntry(entry, reader, app, importBatchSize,
+								toCreate, maxObjects - count));
 					}
 					byte[] discard = new byte[8192];
 					int drained;
@@ -1400,7 +1402,7 @@ public final class Api1 {
 	}
 
 	private int importEntry(InputStream entry, ObjectReader reader, App app, int batchSize,
-			List<ParaObject> pending) throws IOException {
+			List<ParaObject> pending, long remainingObjects) throws IOException {
 		int count = 0;
 		try (JsonParser parser = ParaObjectUtils.getJsonMapper().getFactory().createParser(entry)) {
 			if (parser.nextToken() != JsonToken.START_ARRAY) {
@@ -1410,6 +1412,9 @@ public final class Api1 {
 			while ((token = parser.nextToken()) != JsonToken.END_ARRAY) {
 				if (token != JsonToken.START_OBJECT) {
 					throw new IOException("Import array must contain objects.");
+				}
+				if (count >= remainingObjects) {
+					throw new ImportLimitException();
 				}
 				Map<String, Object> object = reader.readValue(parser);
 				ParaObject converted = ParaObjectUtils.setAnnotatedFields(object);
