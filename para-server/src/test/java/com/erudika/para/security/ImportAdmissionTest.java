@@ -20,6 +20,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.util.Collections;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
@@ -34,6 +35,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -236,6 +238,27 @@ public class ImportAdmissionTest {
 			System.clearProperty("para.import_max_entry_bytes");
 			SecurityContextHolder.clearContext();
 			CoreUtils.getInstance().setDao(previous);
+		}
+	}
+
+	@Test
+	public void busyStagingDirectoryReturnsOverloadResponse(@TempDir Path data) throws Exception {
+		System.setProperty("para.import_staging_dir", data.toString());
+		try {
+			MockHttpServletRequest occupied = new MockHttpServletRequest("PUT", "/v1/_import");
+			occupied.setContent(new byte[0]);
+			try (FileBackedRequestWrapper ignored = new FileBackedRequestWrapper(occupied, 10)) {
+				MockHttpServletRequest request = new MockHttpServletRequest("PUT", "/v1/_import");
+				request.setServletPath("/v1/_import");
+				request.setContent(new byte[0]);
+				MockHttpServletResponse response = new MockHttpServletResponse();
+				boolean[] called = {false};
+				new RestAuthFilter(false).doFilter(request, response, (req, res) -> called[0] = true);
+				assertEquals(429, response.getStatus());
+				assertFalse(called[0]);
+			}
+		} finally {
+			System.clearProperty("para.import_staging_dir");
 		}
 	}
 

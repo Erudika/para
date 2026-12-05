@@ -106,6 +106,8 @@ public class RestAuthFilter extends GenericFilterBean implements InitializingBea
 					filterRequest(staged, response, chain);
 				} catch (FileBackedRequestWrapper.BodyTooLargeException e) {
 					RestUtils.returnStatusResponse(response, 413, "Import request is too large.");
+				} catch (FileBackedRequestWrapper.StagingInUseException e) {
+					RestUtils.returnStatusResponse(response, 429, "Another import is in progress.");
 				} catch (ImportDeadline.ExpiredException e) {
 					RestUtils.returnStatusResponse(response, 408, "Import time limit exceeded.");
 				}

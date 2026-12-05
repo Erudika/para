@@ -36,6 +36,7 @@ public final class FileBackedRequestWrapper extends HttpServletRequestWrapper im
 	private final Path file;
 	private final long size;
 	private final ImportDeadline deadline;
+	private final ImportStagingLease lease;
 
 	/**
 	 * Stages the request, rejecting bodies larger than the specified limit.
@@ -60,29 +61,39 @@ public final class FileBackedRequestWrapper extends HttpServletRequestWrapper im
 		if (maxBytes < 0) {
 			throw new IllegalArgumentException("Invalid body limit");
 		}
-		Path temp = Files.createTempFile(stagingDirectory(), "para-import-", ".tmp",
-				PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
+		ImportStagingLease acquired = ImportStagingLease.acquire(stagingDirectory(), deadline);
+		Path temp = null;
 		long count = 0;
-		try (InputStream input = request.getInputStream(); OutputStream output = Files.newOutputStream(temp)) {
-			byte[] buffer = new byte[8192];
-			int n;
-			while (true) {
-				checkDeadline(deadline);
-				n = input.read(buffer, 0, (int) Math.min(buffer.length,
-						maxBytes - count < buffer.length ? maxBytes - count + 1 : buffer.length));
-				checkDeadline(deadline);
-				if (n == -1) {
-					break;
+		try {
+			temp = acquired.createFile();
+			try (InputStream input = request.getInputStream(); OutputStream output = Files.newOutputStream(temp)) {
+				byte[] buffer = new byte[8192];
+				int n;
+				while (true) {
+					checkDeadline(deadline);
+					n = input.read(buffer, 0, (int) Math.min(buffer.length,
+							maxBytes - count < buffer.length ? maxBytes - count + 1 : buffer.length));
+					checkDeadline(deadline);
+					if (n == -1) {
+						break;
+					}
+					if (n > maxBytes - count) {
+						throw new BodyTooLargeException();
+					}
+					output.write(buffer, 0, n);
+					count += n;
 				}
-				if (n > maxBytes - count) {
-					throw new BodyTooLargeException();
-				}
-				output.write(buffer, 0, n);
-				count += n;
 			}
-		} catch (IOException | RuntimeException e) {
+		} catch (IOException | RuntimeException | Error e) {
 			try {
-				Files.deleteIfExists(temp);
+				if (temp != null) {
+					Files.deleteIfExists(temp);
+				}
+			} catch (IOException cleanup) {
+				e.addSuppressed(cleanup);
+			}
+			try {
+				acquired.close();
 			} catch (IOException cleanup) {
 				e.addSuppressed(cleanup);
 			}
@@ -91,6 +102,7 @@ public final class FileBackedRequestWrapper extends HttpServletRequestWrapper im
 		file = temp;
 		size = count;
 		this.deadline = deadline;
+		lease = acquired;
 	}
 
 	private static Path stagingDirectory() throws IOException {
@@ -183,13 +195,20 @@ public final class FileBackedRequestWrapper extends HttpServletRequestWrapper im
 
 	@Override
 	public void close() throws IOException {
-		Files.deleteIfExists(file);
+		try (ImportStagingLease ignored = lease) {
+			Files.deleteIfExists(file);
+		}
 	}
 
 	/**
 	 * The request exceeded its configured body size.
 	 */
 	public static final class BodyTooLargeException extends IOException {
+		private static final long serialVersionUID = 1L;
+	}
+
+	/** The staging directory is held by another import. */
+	public static final class StagingInUseException extends IOException {
 		private static final long serialVersionUID = 1L;
 	}
 }
