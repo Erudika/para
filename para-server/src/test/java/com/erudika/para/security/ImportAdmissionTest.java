@@ -22,6 +22,7 @@ import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.Collections;
+import java.util.Arrays;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -242,6 +243,67 @@ public class ImportAdmissionTest {
 	}
 
 	@Test
+	public void authenticatedArchiveWithoutEndRecordIsRejected() throws Exception {
+		DAO previous = CoreUtils.getInstance().getDao();
+		DAO dao = Mockito.mock(DAO.class);
+		App app = new App("import-test");
+		app.setSecret("test-secret");
+		Mockito.when(dao.read(Mockito.anyString())).thenReturn(app);
+		CoreUtils.getInstance().setDao(dao);
+		System.setProperty("para.import_batch_size", "1");
+		try {
+			byte[] archive = zip("[{\"id\":\"truncated\",\"type\":\"sysprop\"}]");
+			MockHttpServletRequest request = signedImport("test-secret", Arrays.copyOf(archive, archive.length - 22));
+			MockHttpServletResponse response = new MockHttpServletResponse();
+			boolean[] called = {false};
+			new RestAuthFilter().doFilter(request, response, (req, res) -> {
+				called[0] = true;
+				((MockHttpServletResponse) res).setStatus(new Api1().restoreHandler(app, "backup.zip",
+						(HttpServletRequest) req).getStatusCode().value());
+			});
+			assertTrue(called[0]);
+			assertEquals(400, response.getStatus());
+			Mockito.verify(dao, Mockito.never()).createAll(Mockito.anyString(), Mockito.anyList());
+		} finally {
+			System.clearProperty("para.import_batch_size");
+			SecurityContextHolder.clearContext();
+			CoreUtils.getInstance().setDao(previous);
+		}
+	}
+
+	@Test
+	public void authenticatedArchiveWithMaximumLengthCommentIsAccepted() throws Exception {
+		DAO previous = CoreUtils.getInstance().getDao();
+		DAO dao = Mockito.mock(DAO.class);
+		App app = new App("import-test");
+		app.setSecret("test-secret");
+		Mockito.when(dao.read(Mockito.anyString())).thenReturn(app);
+		CoreUtils.getInstance().setDao(dao);
+		try {
+			ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+			try (ZipOutputStream zip = new ZipOutputStream(bytes)) {
+				zip.putNextEntry(new ZipEntry("backup.json"));
+				zip.write("[]".getBytes(StandardCharsets.UTF_8));
+				zip.closeEntry();
+				zip.setComment("x".repeat(65535));
+			}
+			MockHttpServletRequest request = signedImport("test-secret", bytes.toByteArray());
+			MockHttpServletResponse response = new MockHttpServletResponse();
+			boolean[] called = {false};
+			new RestAuthFilter().doFilter(request, response, (req, res) -> {
+				called[0] = true;
+				((MockHttpServletResponse) res).setStatus(new Api1().restoreHandler(app, "backup.zip",
+						(HttpServletRequest) req).getStatusCode().value());
+			});
+			assertTrue(called[0]);
+			assertEquals(200, response.getStatus());
+		} finally {
+			SecurityContextHolder.clearContext();
+			CoreUtils.getInstance().setDao(previous);
+		}
+	}
+
+	@Test
 	public void busyStagingDirectoryReturnsOverloadResponse(@TempDir Path data) throws Exception {
 		System.setProperty("para.import_staging_dir", data.toString());
 		try {
@@ -291,13 +353,20 @@ public class ImportAdmissionTest {
 	}
 
 	private MockHttpServletRequest signedImport(String secret, String json) throws Exception {
+		return signedImport(secret, zip(json));
+	}
+
+	private byte[] zip(String json) throws Exception {
 		ByteArrayOutputStream bytes = new ByteArrayOutputStream();
 		try (ZipOutputStream zip = new ZipOutputStream(bytes)) {
 			zip.putNextEntry(new ZipEntry("backup.json"));
 			zip.write(json.getBytes(StandardCharsets.UTF_8));
 			zip.closeEntry();
 		}
-		byte[] body = bytes.toByteArray();
+		return bytes.toByteArray();
+	}
+
+	private MockHttpServletRequest signedImport(String secret, byte[] body) {
 		MockHttpServletRequest request = new MockHttpServletRequest("PUT", "/v1/_import");
 		request.setServletPath("/v1/_import");
 		request.setContentType("application/zip");

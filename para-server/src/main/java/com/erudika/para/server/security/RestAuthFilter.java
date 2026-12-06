@@ -103,6 +103,7 @@ public class RestAuthFilter extends GenericFilterBean implements InitializingBea
 				incoming.setAttribute(ImportDeadline.ATTRIBUTE, deadline);
 				try (FileBackedRequestWrapper staged = new FileBackedRequestWrapper(incoming, maxCompressedBytes,
 						deadline)) {
+					staged.setAttribute(FileBackedRequestWrapper.ATTRIBUTE, staged);
 					filterRequest(staged, response, chain);
 				} catch (FileBackedRequestWrapper.BodyTooLargeException e) {
 					RestUtils.returnStatusResponse(response, 413, "Import request is too large.");

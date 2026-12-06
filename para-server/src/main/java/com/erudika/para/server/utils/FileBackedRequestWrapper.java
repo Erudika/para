@@ -17,12 +17,15 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
+import java.nio.ByteBuffer;
+import java.nio.channels.SeekableByteChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.nio.file.attribute.UserPrincipal;
@@ -33,6 +36,8 @@ import java.util.Set;
  */
 public final class FileBackedRequestWrapper extends HttpServletRequestWrapper implements AutoCloseable {
 
+	/** Request attribute used to find the staged body through servlet wrappers. */
+	public static final String ATTRIBUTE = FileBackedRequestWrapper.class.getName();
 	private final Path file;
 	private final long size;
 	private final ImportDeadline deadline;
@@ -185,6 +190,38 @@ public final class FileBackedRequestWrapper extends HttpServletRequestWrapper im
 		if (deadline != null) {
 			deadline.check();
 		}
+	}
+
+	/**
+	 * Checks for a complete ZIP end record without loading the archive into memory.
+	 * @throws IOException if the end record is missing or the file cannot be read
+	 */
+	public void validateZipTrailer() throws IOException {
+		int length = (int) Math.min(size, 65557L);
+		if (length < 22) {
+			throw new IOException("Missing ZIP end record.");
+		}
+		byte[] tail = new byte[length];
+		ByteBuffer buffer = ByteBuffer.wrap(tail);
+		try (SeekableByteChannel channel = Files.newByteChannel(file, StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS)) {
+			channel.position(size - length);
+			while (buffer.hasRemaining()) {
+				checkDeadline(deadline);
+				if (channel.read(buffer) <= 0) {
+					throw new IOException("Unable to read ZIP end record.");
+				}
+			}
+		}
+		for (int offset = length - 22; offset >= 0; offset--) {
+			if (tail[offset] == 0x50 && tail[offset + 1] == 0x4b
+					&& tail[offset + 2] == 0x05 && tail[offset + 3] == 0x06) {
+				int commentLength = (tail[offset + 20] & 0xff) | ((tail[offset + 21] & 0xff) << 8);
+				if (offset + 22 + commentLength == length) {
+					return;
+				}
+			}
+		}
+		throw new IOException("Missing ZIP end record.");
 	}
 
 	@Override

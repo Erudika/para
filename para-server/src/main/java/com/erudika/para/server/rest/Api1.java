@@ -53,6 +53,7 @@ import static com.erudika.para.server.security.SecurityUtils.getPrincipalApp;
 import com.erudika.para.server.utils.HealthUtils;
 import com.erudika.para.server.utils.HttpUtils;
 import com.erudika.para.server.utils.ImportDeadline;
+import com.erudika.para.server.utils.FileBackedRequestWrapper;
 import com.fasterxml.jackson.core.JsonGenerator;
 import com.fasterxml.jackson.core.JsonFactory;
 import com.fasterxml.jackson.core.JsonParser;
@@ -1368,6 +1369,10 @@ public final class Api1 {
 			s.setType("paraimport");
 			try (InputStream inputStream = req.getInputStream(); ZipInputStream zipIn = new ZipInputStream(inputStream)) {
 				deadline.check();
+				Object staged = req.getAttribute(FileBackedRequestWrapper.ATTRIBUTE);
+				if (staged instanceof FileBackedRequestWrapper) {
+					((FileBackedRequestWrapper) staged).validateZipTrailer();
+				}
 				ZipEntry zipEntry;
 				List<ParaObject> toCreate = new LinkedList<>();
 				long[] totalBytes = {0};
