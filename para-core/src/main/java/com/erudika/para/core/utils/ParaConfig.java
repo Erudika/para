@@ -2841,6 +2841,21 @@ public class ParaConfig extends Config {
 	}
 
 	/**
+	 * Maximum size of a backup ZIP central directory, in bytes.
+	 * @return the central directory size limit
+	 */
+	@Documented(position = 17841, identifier = "import_max_central_bytes", value = "67108864",
+			type = Long.class, category = "Miscellaneous",
+			description = "Maximum size of a backup ZIP central directory in bytes (up to 268435456).")
+	public long importMaxCentralBytes() {
+		long value = positiveImportLimit("import_max_central_bytes", "67108864");
+		if (value > 268435456L) {
+			throw new IllegalArgumentException("import_max_central_bytes exceeds 268435456");
+		}
+		return value;
+	}
+
+	/**
 	 * Maximum number of objects in a backup.
 	 * @return the object count limit
 	 */

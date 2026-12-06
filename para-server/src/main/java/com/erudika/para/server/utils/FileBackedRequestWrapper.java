@@ -17,15 +17,12 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
-import java.nio.ByteBuffer;
-import java.nio.channels.SeekableByteChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.nio.file.attribute.UserPrincipal;
@@ -193,35 +190,12 @@ public final class FileBackedRequestWrapper extends HttpServletRequestWrapper im
 	}
 
 	/**
-	 * Checks for a complete ZIP end record without loading the archive into memory.
-	 * @throws IOException if the end record is missing or the file cannot be read
+	 * Checks ZIP framing without loading the archive or central directory into memory.
+	 * @throws IOException if the archive framing is missing or invalid
 	 */
-	public void validateZipTrailer() throws IOException {
-		int length = (int) Math.min(size, 65557L);
-		if (length < 22) {
-			throw new IOException("Missing ZIP end record.");
-		}
-		byte[] tail = new byte[length];
-		ByteBuffer buffer = ByteBuffer.wrap(tail);
-		try (SeekableByteChannel channel = Files.newByteChannel(file, StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS)) {
-			channel.position(size - length);
-			while (buffer.hasRemaining()) {
-				checkDeadline(deadline);
-				if (channel.read(buffer) <= 0) {
-					throw new IOException("Unable to read ZIP end record.");
-				}
-			}
-		}
-		for (int offset = length - 22; offset >= 0; offset--) {
-			if (tail[offset] == 0x50 && tail[offset + 1] == 0x4b
-					&& tail[offset + 2] == 0x05 && tail[offset + 3] == 0x06) {
-				int commentLength = (tail[offset + 20] & 0xff) | ((tail[offset + 21] & 0xff) << 8);
-				if (offset + 22 + commentLength == length) {
-					return;
-				}
-			}
-		}
-		throw new IOException("Missing ZIP end record.");
+	public void validateZipStructure() throws IOException {
+		new ZipCentralValidator(size, Para.getConfig().importMaxEntries(),
+				Para.getConfig().importMaxCentralBytes(), deadline).validate(file);
 	}
 
 	@Override
@@ -241,6 +215,11 @@ public final class FileBackedRequestWrapper extends HttpServletRequestWrapper im
 	 * The request exceeded its configured body size.
 	 */
 	public static final class BodyTooLargeException extends IOException {
+		private static final long serialVersionUID = 1L;
+	}
+
+	/** The ZIP framing exceeds configured limits. */
+	public static final class ArchiveLimitException extends IOException {
 		private static final long serialVersionUID = 1L;
 	}
 

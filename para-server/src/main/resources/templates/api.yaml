@@ -643,7 +643,7 @@ paths:
         The summary count is the number of objects processed; the database interface does not confirm individual writes.
         Object and batch limits count JSON input bytes, not actual heap usage. Each object is also limited to
         16384 JSON tokens and 128 levels of nesting; a batch is limited to 65536 tokens.
-        Archives with no readable entries or without a complete ZIP end record are rejected.
+        Archives with no readable entries, without a complete ZIP end record, or with invalid central-directory framing are rejected.
         The import duration limit is checked between operations and does not interrupt blocked reads or database calls.
       requestBody:
         required: true

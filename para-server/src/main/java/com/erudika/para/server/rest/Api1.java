@@ -1371,7 +1371,7 @@ public final class Api1 {
 				deadline.check();
 				Object staged = req.getAttribute(FileBackedRequestWrapper.ATTRIBUTE);
 				if (staged instanceof FileBackedRequestWrapper) {
-					((FileBackedRequestWrapper) staged).validateZipTrailer();
+					((FileBackedRequestWrapper) staged).validateZipStructure();
 				}
 				ZipEntry zipEntry;
 				List<ParaObject> toCreate = new LinkedList<>();
@@ -1423,7 +1423,11 @@ public final class Api1 {
 			if (cause instanceof ImportDeadline.ExpiredException) {
 				return getStatusResponse(HttpStatus.REQUEST_TIMEOUT, "Import time limit exceeded.");
 			}
-			if (cause instanceof ImportLimitException || cause instanceof StreamConstraintsException) {
+			if (cause instanceof FileBackedRequestWrapper.BodyTooLargeException) {
+				return getStatusResponse(HttpStatus.PAYLOAD_TOO_LARGE, "Request entity too large.");
+			}
+			if (cause instanceof FileBackedRequestWrapper.ArchiveLimitException
+					|| cause instanceof ImportLimitException || cause instanceof StreamConstraintsException) {
 				return getStatusResponse(HttpStatus.PAYLOAD_TOO_LARGE, "Import exceeds configured limits.");
 			}
 		}

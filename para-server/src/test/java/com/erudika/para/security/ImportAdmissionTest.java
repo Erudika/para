@@ -21,6 +21,8 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.util.Collections;
 import java.util.Arrays;
 import java.util.Map;
@@ -297,6 +299,35 @@ public class ImportAdmissionTest {
 			});
 			assertTrue(called[0]);
 			assertEquals(200, response.getStatus());
+		} finally {
+			SecurityContextHolder.clearContext();
+			CoreUtils.getInstance().setDao(previous);
+		}
+	}
+
+	@Test
+	public void authenticatedArchiveWithInvalidCentralHeaderIsRejected() throws Exception {
+		DAO previous = CoreUtils.getInstance().getDao();
+		DAO dao = Mockito.mock(DAO.class);
+		App app = new App("import-test");
+		app.setSecret("test-secret");
+		Mockito.when(dao.read(Mockito.anyString())).thenReturn(app);
+		CoreUtils.getInstance().setDao(dao);
+		try {
+			byte[] archive = zip("[]");
+			ByteBuffer bytes = ByteBuffer.wrap(archive).order(ByteOrder.LITTLE_ENDIAN);
+			int centralOffset = bytes.getInt(archive.length - 22 + 16);
+			archive[centralOffset + 3] ^= 1;
+			MockHttpServletRequest request = signedImport("test-secret", archive);
+			MockHttpServletResponse response = new MockHttpServletResponse();
+			boolean[] called = {false};
+			new RestAuthFilter().doFilter(request, response, (req, res) -> {
+				called[0] = true;
+				((MockHttpServletResponse) res).setStatus(new Api1().restoreHandler(app, "backup.zip",
+						(HttpServletRequest) req).getStatusCode().value());
+			});
+			assertTrue(called[0]);
+			assertEquals(400, response.getStatus());
 		} finally {
 			SecurityContextHolder.clearContext();
 			CoreUtils.getInstance().setDao(previous);
