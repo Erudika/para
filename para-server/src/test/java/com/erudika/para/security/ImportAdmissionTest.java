@@ -9,7 +9,7 @@ package com.erudika.para.security;
 
 import com.erudika.para.server.security.RestAuthFilter;
 import com.erudika.para.server.security.SecurityUtils;
-import com.erudika.para.server.utils.FileBackedRequestWrapper;
+import com.erudika.para.server.utils.imports.FileBackedRequestWrapper;
 import com.erudika.para.core.rest.Signer;
 import com.erudika.para.core.App;
 import com.erudika.para.core.persistence.DAO;

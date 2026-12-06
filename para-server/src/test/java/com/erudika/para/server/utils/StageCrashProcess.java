@@ -7,6 +7,7 @@
  */
 package com.erudika.para.server.utils;
 
+import com.erudika.para.server.utils.imports.FileBackedRequestWrapper;
 import java.util.concurrent.CountDownLatch;
 import org.springframework.mock.web.MockHttpServletRequest;
 

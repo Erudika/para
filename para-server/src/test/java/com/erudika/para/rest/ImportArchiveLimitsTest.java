@@ -13,7 +13,7 @@ import com.erudika.para.core.persistence.MockDAO;
 import com.erudika.para.core.utils.CoreUtils;
 import com.erudika.para.core.utils.Para;
 import com.erudika.para.server.rest.Api1;
-import com.erudika.para.server.utils.ImportDeadline;
+import com.erudika.para.server.utils.imports.ImportDeadline;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;

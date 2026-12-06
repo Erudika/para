@@ -52,10 +52,10 @@ import com.erudika.para.server.security.SecurityUtils;
 import static com.erudika.para.server.security.SecurityUtils.getPrincipalApp;
 import com.erudika.para.server.utils.HealthUtils;
 import com.erudika.para.server.utils.HttpUtils;
-import com.erudika.para.server.utils.ImportDeadline;
-import com.erudika.para.server.utils.FileBackedRequestWrapper;
-import com.fasterxml.jackson.core.JsonGenerator;
+import com.erudika.para.server.utils.imports.FileBackedRequestWrapper;
+import com.erudika.para.server.utils.imports.ImportDeadline;
 import com.fasterxml.jackson.core.JsonFactory;
+import com.fasterxml.jackson.core.JsonGenerator;
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.core.JsonToken;
 import com.fasterxml.jackson.core.StreamReadConstraints;
@@ -1424,11 +1424,11 @@ public final class Api1 {
 				return getStatusResponse(HttpStatus.REQUEST_TIMEOUT, "Import time limit exceeded.");
 			}
 			if (cause instanceof FileBackedRequestWrapper.BodyTooLargeException) {
-				return getStatusResponse(HttpStatus.PAYLOAD_TOO_LARGE, "Request entity too large.");
+				return getStatusResponse(HttpStatus.BAD_REQUEST, "Request entity too large.");
 			}
 			if (cause instanceof FileBackedRequestWrapper.ArchiveLimitException
 					|| cause instanceof ImportLimitException || cause instanceof StreamConstraintsException) {
-				return getStatusResponse(HttpStatus.PAYLOAD_TOO_LARGE, "Import exceeds configured limits.");
+				return getStatusResponse(HttpStatus.BAD_REQUEST, "Import exceeds configured limits.");
 			}
 		}
 		if (e instanceof IOException) {
