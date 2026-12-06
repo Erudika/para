@@ -634,11 +634,14 @@ paths:
         `application/zip`. Imports are processed synchronously even when `X-Para-Respond-Immediately` is set.
         One import may run at a time per server. The compressed request is temporarily stored on disk.
         The staging base defaults to `./data` and can be changed with `para.import_staging_dir`.
-        The base directory must be owned by the server user and not writable by other users. Its
-        `para-import-staging` subdirectory must be private and owned by the server user.
+        The operator must secure the base directory and its `improt-staging` subdirectory so other users
+        cannot read or modify staged backups or staging metadata. The server does not verify permissions or set
+        private permissions on these directories or files; configure filesystem defaults before starting the server.
+        Where ownership information is available, the managed directories and files must have the same owner as the base.
         Use a local filesystem with working advisory file locks, and do not allow untrusted processes running as
         the server user to write there. Abandoned managed staging files are removed when the next import acquires
-        the exclusive staging lock. Older temporary files outside this directory are not removed automatically.
+        the exclusive staging lock. Files in the previous `para-import-staging` directory and other older temporary
+        files outside the current managed directory are not removed automatically.
         Imports are not transactional; objects in completed batches remain written if a later error occurs.
         The summary count is the number of objects processed; the database interface does not confirm individual writes.
         Object and batch limits count JSON input bytes, not actual heap usage. Each object is also limited to

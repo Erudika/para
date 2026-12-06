@@ -23,10 +23,7 @@ import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.nio.file.attribute.PosixFilePermission;
-import java.nio.file.attribute.PosixFilePermissions;
 import java.nio.file.attribute.UserPrincipal;
-import java.util.Set;
 
 /**
  * Stores a bounded request body in a private temporary file for repeated reads.
@@ -109,26 +106,16 @@ public final class FileBackedRequestWrapper extends HttpServletRequestWrapper im
 
 	private static Path stagingDirectory() throws IOException {
 		Path base = Files.createDirectories(Paths.get(Para.getConfig().importStagingDir())).toRealPath();
-		UserPrincipal owner = base.getFileSystem().getUserPrincipalLookupService()
-				.lookupPrincipalByName(System.getProperty("user.name"));
-		Set<PosixFilePermission> basePermissions = Files.getPosixFilePermissions(base, LinkOption.NOFOLLOW_LINKS);
-		if (!Files.getOwner(base, LinkOption.NOFOLLOW_LINKS).equals(owner)
-				|| basePermissions.contains(PosixFilePermission.GROUP_WRITE)
-				|| basePermissions.contains(PosixFilePermission.OTHERS_WRITE)) {
-			throw new IOException("Import staging base directory is not safely owned.");
-		}
-		Path directory = base.resolve("para-import-staging");
+		UserPrincipal owner = ImportStagingLease.ownerIfSupported(base);
+		Path directory = base.resolve("improt-staging");
 		try {
-			Files.createDirectory(directory,
-					PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
+			Files.createDirectory(directory);
 		} catch (FileAlreadyExistsException e) {
 			// Validate existing directories before using them.
 		}
 		if (!Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)
-				|| !Files.getPosixFilePermissions(directory, LinkOption.NOFOLLOW_LINKS)
-						.equals(PosixFilePermissions.fromString("rwx------"))
-				|| !Files.getOwner(directory, LinkOption.NOFOLLOW_LINKS).equals(owner)) {
-			throw new IOException("Import staging directory is not private or is not owned by the server user.");
+				|| !ImportStagingLease.hasOwnerIfSupported(directory, owner)) {
+			throw new IOException("Import staging directory has an unexpected type or owner.");
 		}
 		return directory;
 	}

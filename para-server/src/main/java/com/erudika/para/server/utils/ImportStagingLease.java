@@ -18,7 +18,7 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
-import java.nio.file.attribute.PosixFilePermissions;
+import java.nio.file.attribute.FileOwnerAttributeView;
 import java.nio.file.attribute.UserPrincipal;
 import java.util.UUID;
 
@@ -42,17 +42,16 @@ final class ImportStagingLease implements AutoCloseable {
 		Path directory = parent.resolve("managed-v1");
 		boolean created = false;
 		try {
-			Files.createDirectory(directory,
-					PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
+			Files.createDirectory(directory);
 			created = true;
 		} catch (FileAlreadyExistsException e) {
 			// Check the existing directory and its ownership marker below.
 		}
-		UserPrincipal owner = Files.getOwner(parent, LinkOption.NOFOLLOW_LINKS);
+		UserPrincipal owner = ownerIfSupported(parent);
 		verifyDirectory(directory, owner);
 		Path marker = directory.resolve(".para-import-owned-v1");
 		if (created) {
-			Files.createFile(marker, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
+			Files.createFile(marker);
 			Files.writeString(marker, MARKER, StandardCharsets.UTF_8, StandardOpenOption.WRITE);
 		}
 		verifyFile(marker, owner);
@@ -61,7 +60,7 @@ final class ImportStagingLease implements AutoCloseable {
 		}
 		Path lockFile = directory.resolve(".para-import.lock");
 		try {
-			Files.createFile(lockFile, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
+			Files.createFile(lockFile);
 		} catch (FileAlreadyExistsException e) {
 			// Validate the existing lock before opening it.
 		}
@@ -101,20 +100,26 @@ final class ImportStagingLease implements AutoCloseable {
 
 	private static void verifyDirectory(Path directory, UserPrincipal owner) throws IOException {
 		if (!Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)
-				|| !Files.getOwner(directory, LinkOption.NOFOLLOW_LINKS).equals(owner)
-				|| !Files.getPosixFilePermissions(directory, LinkOption.NOFOLLOW_LINKS)
-						.equals(PosixFilePermissions.fromString("rwx------"))) {
+				|| !hasOwnerIfSupported(directory, owner)) {
 			throw new IOException("Import staging directory is not safely owned.");
 		}
 	}
 
 	private static void verifyFile(Path file, UserPrincipal owner) throws IOException {
 		if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)
-				|| !Files.getOwner(file, LinkOption.NOFOLLOW_LINKS).equals(owner)
-				|| !Files.getPosixFilePermissions(file, LinkOption.NOFOLLOW_LINKS)
-						.equals(PosixFilePermissions.fromString("rw-------"))) {
+				|| !hasOwnerIfSupported(file, owner)) {
 			throw new IOException("Import staging metadata is not safely owned.");
 		}
+	}
+
+	static UserPrincipal ownerIfSupported(Path path) throws IOException {
+		FileOwnerAttributeView view = Files.getFileAttributeView(path, FileOwnerAttributeView.class,
+				LinkOption.NOFOLLOW_LINKS);
+		return view == null ? null : view.getOwner();
+	}
+
+	static boolean hasOwnerIfSupported(Path path, UserPrincipal owner) throws IOException {
+		return owner == null || owner.equals(ownerIfSupported(path));
 	}
 
 	private void removeAbandonedFiles(UserPrincipal owner, ImportDeadline deadline) throws IOException {
@@ -129,9 +134,7 @@ final class ImportStagingLease implements AutoCloseable {
 				}
 				if (entry.getFileName().toString().matches(FILE_PATTERN)
 						&& Files.isRegularFile(entry, LinkOption.NOFOLLOW_LINKS)
-						&& Files.getOwner(entry, LinkOption.NOFOLLOW_LINKS).equals(owner)
-						&& Files.getPosixFilePermissions(entry, LinkOption.NOFOLLOW_LINKS)
-								.equals(PosixFilePermissions.fromString("rw-------"))) {
+						&& hasOwnerIfSupported(entry, owner)) {
 					Files.delete(entry);
 				}
 			}
@@ -139,8 +142,7 @@ final class ImportStagingLease implements AutoCloseable {
 	}
 
 	Path createFile() throws IOException {
-		return Files.createFile(directory.resolve("para-import-" + UUID.randomUUID() + ".tmp"),
-				PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
+		return Files.createFile(directory.resolve("para-import-" + UUID.randomUUID() + ".tmp"));
 	}
 
 	@Override

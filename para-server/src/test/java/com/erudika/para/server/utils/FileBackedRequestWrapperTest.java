@@ -146,7 +146,7 @@ public class FileBackedRequestWrapperTest {
 			HttpServletRequest request = Mockito.mock(HttpServletRequest.class);
 			Mockito.when(request.getInputStream()).thenReturn(
 					new BufferedServletInputStream(new ByteArrayInputStream(new byte[]{1, 2, 3})));
-			Path staging = data.resolve("para-import-staging").resolve("managed-v1");
+			Path staging = data.resolve("improt-staging").resolve("managed-v1");
 			try (FileBackedRequestWrapper wrapped = new FileBackedRequestWrapper(request, 3)) {
 				try (var files = Files.list(staging)) {
 					assertTrue(files.anyMatch(path -> path.getFileName().toString().startsWith("para-import-")));
@@ -163,7 +163,7 @@ public class FileBackedRequestWrapperTest {
 	@Test
 	public void rejectsSymlinkStagingDirectory(@TempDir Path data) throws Exception {
 		Path target = Files.createDirectory(data.resolve("other"));
-		Files.createSymbolicLink(data.resolve("para-import-staging"), target);
+		Files.createSymbolicLink(data.resolve("improt-staging"), target);
 		System.setProperty("para.import_staging_dir", data.toString());
 		try {
 			HttpServletRequest request = Mockito.mock(HttpServletRequest.class);
@@ -177,25 +177,35 @@ public class FileBackedRequestWrapperTest {
 	}
 
 	@Test
-	public void rejectsNonPrivateStagingDirectory(@TempDir Path data) throws Exception {
-		Path staging = Files.createDirectory(data.resolve("para-import-staging"));
+	public void acceptsOperatorManagedStagingPermissions(@TempDir Path data) throws Exception {
+		org.junit.jupiter.api.Assumptions.assumeTrue(data.getFileSystem().supportedFileAttributeViews().contains("posix"));
+		Path staging = Files.createDirectory(data.resolve("improt-staging"));
 		Files.setPosixFilePermissions(staging, PosixFilePermissions.fromString("rwxr-x---"));
 		System.setProperty("para.import_staging_dir", data.toString());
 		try {
 			HttpServletRequest request = Mockito.mock(HttpServletRequest.class);
-			assertThrows(IOException.class, () -> new FileBackedRequestWrapper(request, 10));
+			Mockito.when(request.getInputStream()).thenAnswer(invocation ->
+					new BufferedServletInputStream(new ByteArrayInputStream(new byte[0])));
+			try (FileBackedRequestWrapper staged = new FileBackedRequestWrapper(request, 10)) {
+				assertArrayEquals(new byte[0], staged.getInputStream().readAllBytes());
+			}
 		} finally {
 			System.setProperty("para.import_staging_dir", defaultData.toString());
 		}
 	}
 
 	@Test
-	public void rejectsWritableDataDirectory(@TempDir Path data) throws Exception {
+	public void acceptsOperatorManagedDataPermissions(@TempDir Path data) throws Exception {
+		org.junit.jupiter.api.Assumptions.assumeTrue(data.getFileSystem().supportedFileAttributeViews().contains("posix"));
 		Files.setPosixFilePermissions(data, PosixFilePermissions.fromString("rwxrwx---"));
 		System.setProperty("para.import_staging_dir", data.toString());
 		try {
 			HttpServletRequest request = Mockito.mock(HttpServletRequest.class);
-			assertThrows(IOException.class, () -> new FileBackedRequestWrapper(request, 10));
+			Mockito.when(request.getInputStream()).thenAnswer(invocation ->
+					new BufferedServletInputStream(new ByteArrayInputStream(new byte[0])));
+			try (FileBackedRequestWrapper staged = new FileBackedRequestWrapper(request, 10)) {
+				assertArrayEquals(new byte[0], staged.getInputStream().readAllBytes());
+			}
 		} finally {
 			System.setProperty("para.import_staging_dir", defaultData.toString());
 		}
@@ -213,9 +223,8 @@ public class FileBackedRequestWrapperTest {
 					assertArrayEquals(new byte[]{1}, input.readAllBytes());
 				}
 			}
-			Path managed = data.resolve("para-import-staging").resolve("managed-v1");
-			Path abandoned = Files.createFile(managed.resolve("para-import-12345678-1234-1234-1234-123456789abc.tmp"),
-					PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
+			Path managed = data.resolve("improt-staging").resolve("managed-v1");
+			Path abandoned = Files.createFile(managed.resolve("para-import-12345678-1234-1234-1234-123456789abc.tmp"));
 			Path unrelated = Files.writeString(managed.resolve("unrelated.txt"), "keep");
 			try (FileBackedRequestWrapper second = new FileBackedRequestWrapper(request, 1)) {
 				assertFalse(Files.exists(abandoned));
@@ -266,7 +275,7 @@ public class FileBackedRequestWrapperTest {
 				}
 			});
 			assertEquals("PARA_STAGE_READY", ready.get(10, TimeUnit.SECONDS));
-			Path managed = data.resolve("para-import-staging").resolve("managed-v1");
+			Path managed = data.resolve("improt-staging").resolve("managed-v1");
 			Path abandoned;
 			try (var files = Files.list(managed)) {
 				abandoned = files.filter(path -> path.getFileName().toString().startsWith("para-import-"))
@@ -297,10 +306,10 @@ public class FileBackedRequestWrapperTest {
 			Mockito.when(request.getInputStream()).thenAnswer(invocation ->
 					new BufferedServletInputStream(new ByteArrayInputStream(new byte[0])));
 			try (FileBackedRequestWrapper ignored = new FileBackedRequestWrapper(request, 0)) {
-				assertTrue(Files.isDirectory(data.resolve("para-import-staging").resolve("managed-v1")));
+				assertTrue(Files.isDirectory(data.resolve("improt-staging").resolve("managed-v1")));
 			}
 			Path target = Files.writeString(data.resolve("unrelated.txt"), "keep");
-			Path link = data.resolve("para-import-staging").resolve("managed-v1")
+			Path link = data.resolve("improt-staging").resolve("managed-v1")
 					.resolve("para-import-12345678-1234-1234-1234-123456789abc.tmp");
 			Files.createSymbolicLink(link, target);
 			try (FileBackedRequestWrapper ignored = new FileBackedRequestWrapper(request, 0)) {
@@ -320,9 +329,9 @@ public class FileBackedRequestWrapperTest {
 			Mockito.when(request.getInputStream()).thenAnswer(invocation ->
 					new BufferedServletInputStream(new ByteArrayInputStream(new byte[0])));
 			try (FileBackedRequestWrapper ignored = new FileBackedRequestWrapper(request, 0)) {
-				assertTrue(Files.isDirectory(data.resolve("para-import-staging").resolve("managed-v1")));
+				assertTrue(Files.isDirectory(data.resolve("improt-staging").resolve("managed-v1")));
 			}
-			Path marker = data.resolve("para-import-staging").resolve("managed-v1").resolve(".para-import-owned-v1");
+			Path marker = data.resolve("improt-staging").resolve("managed-v1").resolve(".para-import-owned-v1");
 			Files.writeString(marker, "invalid");
 			assertThrows(IOException.class, () -> new FileBackedRequestWrapper(request, 0));
 		} finally {

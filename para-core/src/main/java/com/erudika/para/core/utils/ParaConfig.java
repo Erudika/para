@@ -2803,7 +2803,7 @@ public class ParaConfig extends Config {
 	 */
 	@Documented(position = 1789, identifier = "import_staging_dir", value = "./data",
 			category = "Miscellaneous",
-			description = "Base directory for private backup import staging files.")
+			description = "Base directory for backup import staging; operators must secure filesystem permissions.")
 	public String importStagingDir() {
 		return getConfigParam("import_staging_dir", "./data");
 	}

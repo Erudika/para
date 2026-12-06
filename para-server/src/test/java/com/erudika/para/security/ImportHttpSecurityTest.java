@@ -15,9 +15,7 @@ import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.attribute.PosixFilePermission;
 import java.util.Collections;
-import java.util.EnumSet;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -56,8 +54,6 @@ class ImportHttpSecurityTest {
 	@BeforeEach
 	void setUp() throws Exception {
 		stagingDir = Files.createTempDirectory("para-import-http-");
-		Files.setPosixFilePermissions(stagingDir, EnumSet.of(
-				PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE, PosixFilePermission.OWNER_EXECUTE));
 		System.setProperty("para.import_staging_dir", stagingDir.toString());
 		previous = CoreUtils.getInstance().getDao();
 		DAO dao = Mockito.mock(DAO.class);
@@ -111,7 +107,7 @@ class ImportHttpSecurityTest {
 	}
 
 	private void assertManagedStagingEmpty() throws Exception {
-		Path managed = stagingDir.resolve("para-import-staging").resolve("managed-v1");
+		Path managed = stagingDir.resolve("improt-staging").resolve("managed-v1");
 		if (Files.exists(managed)) {
 			try (Stream<Path> files = Files.list(managed)) {
 				java.util.List<String> names = files.map(p -> p.getFileName().toString()).sorted().toList();
