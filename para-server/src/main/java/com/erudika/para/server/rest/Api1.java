@@ -1831,7 +1831,8 @@ public final class Api1 {
 			return getStatusResponse(HttpStatus.BAD_REQUEST);
 		}
 		ParaObject pobj = loadObject(app, type, id);
-		if (pobj == null) {
+		if (pobj == null || !SecurityUtils.checkImplicitAppPermissions(app, pobj) ||
+				!SecurityUtils.checkIfUserCanModifyObject(app, pobj)) {
 			return getStatusResponse(HttpStatus.NOT_FOUND, "Object not found: " + id);
 		}
 		String resolvedType2 = StringUtils.isBlank(type2) ? null : ParaObjectUtils.toObject(app, type2).getType();
@@ -1844,7 +1845,8 @@ public final class Api1 {
 			return getStatusResponse(HttpStatus.BAD_REQUEST);
 		}
 		ParaObject pobj = loadObject(app, type, id);
-		if (pobj == null) {
+		if (pobj == null || !SecurityUtils.checkImplicitAppPermissions(app, pobj) ||
+				!SecurityUtils.checkIfUserCanModifyObject(app, pobj)) {
 			return getStatusResponse(HttpStatus.NOT_FOUND, "Object not found: " + id);
 		}
 		return RestUtils.createLinksHandler(pobj, id2);
@@ -1856,7 +1858,8 @@ public final class Api1 {
 			return getStatusResponse(HttpStatus.BAD_REQUEST);
 		}
 		ParaObject pobj = loadObject(app, type, id);
-		if (pobj == null) {
+		if (pobj == null || !SecurityUtils.checkImplicitAppPermissions(app, pobj) ||
+				!SecurityUtils.checkIfUserCanModifyObject(app, pobj)) {
 			return getStatusResponse(HttpStatus.NOT_FOUND, "Object not found: " + id);
 		}
 		String resolvedType2 = StringUtils.isBlank(type2) ? null : ParaObjectUtils.toObject(app, type2).getType();
