@@ -15,7 +15,7 @@
 	<url>https://github.com/Erudika/para/tree/master/para-server</url>
 
 	<properties>
-		<openSamlVer>5.2.3</openSamlVer>
+		<openSamlVer>5.3.0</openSamlVer>
 
 		<!-- PLUGINS -->
 		<!--===== LUCENE =====-->
@@ -116,7 +116,7 @@
 		<dependency>
 			<groupId>org.springframework.ai</groupId>
 			<artifactId>spring-ai-starter-mcp-server-webmvc</artifactId>
-			<version>2.0.1</version>
+			<version>2.1.0</version>
 		</dependency>
 
 		<!-- SAML -->
@@ -175,7 +175,7 @@
 		<dependency>
 			<groupId>com.nimbusds</groupId>
 			<artifactId>nimbus-jose-jwt</artifactId>
-			<version>10.10</version>
+			<version>10.11</version>
 		</dependency>
 
 		<!-- TESTING -->
