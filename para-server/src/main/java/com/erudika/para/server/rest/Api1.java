@@ -789,7 +789,8 @@ public final class Api1 {
 				try {
 					String token = bearer.substring(6).trim();
 					SignedJWT jwt = SignedJWT.parse(token);
-					if (jwt != null && jwt.getJWTClaimsSet().getClaim("getCredentials") != null) {
+					if (SecurityUtils.isValidJWToken(app.getSecret(), jwt) &&
+							jwt.getJWTClaimsSet().getClaim("getCredentials") != null) {
 						App a = getDAO().read(App.id((String) jwt.getJWTClaimsSet().getClaim("getCredentials")));
 						if (a != null) {
 							Map<String, Object> obj = ParaObjectUtils.getJsonReader(Map.class)

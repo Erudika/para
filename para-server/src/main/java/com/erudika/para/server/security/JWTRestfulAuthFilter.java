@@ -334,6 +334,14 @@ public class JWTRestfulAuthFilter extends GenericFilterBean {
 		return null;
 	}
 
+	/**
+	 * An id_token sent by the client is not verified, so its claims must not be used here.
+	 */
+	private String withoutIdToken(String accessToken) {
+		String[] tokens = accessToken.split(Para.getConfig().separator());
+		return tokens.length > 2 ? tokens[0] + Para.getConfig().separator() + tokens[1] : accessToken;
+	}
+
 	private Authentication getOrCreateUser(App app, String identityProvider, String accessToken)
 			throws IOException {
 		if ("facebook".equalsIgnoreCase(identityProvider)) {
@@ -353,11 +361,11 @@ public class JWTRestfulAuthFilter extends GenericFilterBean {
 		} else if ("amazon".equalsIgnoreCase(identityProvider)) {
 			return amazonAuth.getOrCreateUser(app, accessToken);
 		} else if ("oauth2".equalsIgnoreCase(identityProvider)) {
-			return oauth2Auth.getOrCreateUser(app, accessToken);
+			return oauth2Auth.getOrCreateUser(app, withoutIdToken(accessToken));
 		} else if ("oauth2second".equalsIgnoreCase(identityProvider)) {
-			return oauth2Auth.getOrCreateUser(app, accessToken, "second");
+			return oauth2Auth.getOrCreateUser(app, withoutIdToken(accessToken), "second");
 		} else if ("oauth2third".equalsIgnoreCase(identityProvider)) {
-			return oauth2Auth.getOrCreateUser(app, accessToken, "third");
+			return oauth2Auth.getOrCreateUser(app, withoutIdToken(accessToken), "third");
 		} else if ("ldap".equalsIgnoreCase(identityProvider)) {
 			return ldapAuth.getOrCreateUser(app, accessToken);
 		} else if ("passwordless".equalsIgnoreCase(identityProvider)) {
