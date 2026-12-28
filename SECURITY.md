@@ -6,9 +6,7 @@ Security updates are applied only to the most recent releases.
 
 ## Reporting a Vulnerability
 
-To securely report a vulnerability, please send a message to support@erudika.com
-
-Please **do not** file a GitHub issue for a vulnerability.
+To securely report a vulnerability, please open a new GitHub security advisory, or send it to support@erudika.com
 
 ## Vulnerability Process
 
