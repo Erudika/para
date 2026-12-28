@@ -1039,6 +1039,9 @@ class ParaIntegrationsIT {
 //			assertNull(signedIn);
 //			assertNull(pc2.getAccessToken());
 
+			pcc.addAppSetting("fb_app_id", "test-app-id");
+			pcc.addAppSetting("fb_secret", "test-secret");
+
 			// test without permissions - signed in but you can't access anything yet
 			User signedIn = pcc.signIn("facebook", "test_token");
 			pcc.revokeAllResourcePermissions(fbUser.getId());
@@ -1083,6 +1086,8 @@ class ParaIntegrationsIT {
 			assertNull(pcc.me());
 
 			pcc.signOut();
+			pcc.removeAppSetting("fb_app_id");
+			pcc.removeAppSetting("fb_secret");
 
 			// test anonymous permissions
 			String utilsPath = "utils/timestamp";

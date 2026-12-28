@@ -47,6 +47,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.text.ParseException;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import org.apache.commons.lang3.StringUtils;
@@ -200,6 +201,11 @@ public class JWTRestfulAuthFilter extends GenericFilterBean {
 			if (!App.isRoot(appid)) {
 				App app = Para.getDAO().read(App.id(appid));
 				if (app != null) {
+					if (!isAuthProviderEnabledForApp(app, provider)) {
+						RestUtils.returnStatusResponse(response, HttpServletResponse.SC_FORBIDDEN,
+								"Authentication provider '" + provider + "' is not configured for app '" + appid + "'.");
+						return false;
+					}
 					Authentication userAuth = getOrCreateUser(app, provider, token);
 					User user = SecurityUtils.getAuthenticatedUser(userAuth);
 					if (user != null) {
@@ -340,6 +346,52 @@ public class JWTRestfulAuthFilter extends GenericFilterBean {
 	private String withoutIdToken(String accessToken) {
 		String[] tokens = accessToken.split(Para.getConfig().separator());
 		return tokens.length > 2 ? tokens[0] + Para.getConfig().separator() + tokens[1] : accessToken;
+	}
+
+	/**
+	 * Checks whether an identity provider is configured/enabled for the given app.
+	 * OAuth providers require app credentials, generic OAuth 2 requires its app credentials,
+	 * LDAP requires a server URL, password auth is enabled unless explicitly disabled, and
+	 * passwordless auth requires an app secret.
+	 */
+	private boolean isAuthProviderEnabledForApp(App app, String identityProvider) {
+		if (app == null || StringUtils.isBlank(identityProvider)) {
+			return false;
+		}
+		String provider = identityProvider.trim().toLowerCase(Locale.ROOT);
+		return switch (provider) {
+			case "facebook" -> hasOAuthKeys(app, Config.FB_PREFIX);
+			case "google" -> hasOAuthKeys(app, Config.GPLUS_PREFIX);
+			case "github" -> hasOAuthKeys(app, Config.GITHUB_PREFIX);
+			case "linkedin" -> hasOAuthKeys(app, Config.LINKEDIN_PREFIX);
+			case "twitter" -> hasOAuthKeys(app, Config.TWITTER_PREFIX);
+			case "microsoft" -> hasOAuthKeys(app, Config.MICROSOFT_PREFIX);
+			case "slack" -> hasOAuthKeys(app, Config.SLACK_PREFIX);
+			case "amazon" -> hasOAuthKeys(app, Config.AMAZON_PREFIX);
+			case "oauth2" -> isOAuth2Configured(app, Config.OAUTH2_PREFIX, "");
+			case "oauth2second" -> isOAuth2Configured(app, Config.OAUTH2_SECOND_PREFIX, "second");
+			case "oauth2third" -> isOAuth2Configured(app, Config.OAUTH2_THIRD_PREFIX, "third");
+			case "ldap" -> StringUtils.isNotBlank(Para.getConfig().
+					getSettingForApp(app, "security.ldap.server_url", ""));
+			case "password", "generic" -> !"false".equalsIgnoreCase(Para.getConfig().
+					getSettingForApp(app, "password_auth_enabled", "true"));
+			case "passwordless" -> StringUtils.isNotBlank(Para.getConfig().
+					getSettingForApp(app, "app_secret_key", app.getSecret()));
+			default -> false;
+		};
+	}
+
+	private boolean hasOAuthKeys(App app, String prefix) {
+		String[] keys = Para.getConfig().getOAuthKeysForApp(app, prefix);
+		return keys != null && keys.length > 1 &&
+				StringUtils.isNotBlank(keys[0]) && StringUtils.isNotBlank(keys[1]);
+	}
+
+	private boolean isOAuth2Configured(App app, String prefix, String alias) {
+		String configPrefix = "security.oauth" + alias + ".";
+		return hasOAuthKeys(app, prefix) &&
+				Utils.isValidURL(Para.getConfig().getSettingForApp(app, configPrefix + "profile_url", "")) &&
+				Utils.isValidURL(Para.getConfig().getSettingForApp(app, configPrefix + "token_url", ""));
 	}
 
 	private Authentication getOrCreateUser(App app, String identityProvider, String accessToken)
