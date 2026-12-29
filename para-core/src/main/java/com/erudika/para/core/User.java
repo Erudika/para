@@ -387,6 +387,15 @@ public class User implements ParaObject {
 
 	@Override
 	public String create() {
+		return create(true);
+	}
+
+	/**
+	 * Creates a new user.
+	 * @param linkByEmail whether to link this user to an existing user with the same email address
+	 * @return the id of the created user or null if the user could not be created
+	 */
+	public String create(boolean linkByEmail) {
 		if (StringUtils.isBlank(getIdentifier())) {
 			logger.warn("Failed to create user - identifier not set.");
 			return null;
@@ -395,7 +404,7 @@ public class User implements ParaObject {
 			logger.warn("Failed to create user - password too short.");
 			return null;
 		}
-		if (readUserForIdentifier(this) != null) {
+		if (readUserForIdentifier(this, linkByEmail) != null) {
 			logger.warn("Failed to create user - user with identifier '{}' already exists.", getIdentifier());
 			return null;
 		}
@@ -739,6 +748,16 @@ public class User implements ParaObject {
 	 * @return a user or null if no user is found for this identifier
 	 */
 	public static final User readUserForIdentifier(final User u) {
+		return readUserForIdentifier(u, true);
+	}
+
+	/**
+	 * Returns a user object for a given identifier.
+	 * @param u a user having a valid identifier set.
+	 * @param linkByEmail whether to fall back to an existing user with the same email address
+	 * @return a user or null if no user is found for this identifier
+	 */
+	public static final User readUserForIdentifier(final User u, final boolean linkByEmail) {
 		if (u == null || StringUtils.isBlank(u.getIdentifier())) {
 			return null;
 		}
@@ -753,8 +772,8 @@ public class User implements ParaObject {
 		}
 		// Try to find the user by email if already created, but with a different identifier.
 		// This prevents users with identical emails to have separate accounts by signing in through
-		// different identity providers.
-		if (user == null && !StringUtils.isBlank(u.getEmail())) {
+		// different identity providers. Only do this for identity providers that verify the email.
+		if (linkByEmail && user == null && !StringUtils.isBlank(u.getEmail())) {
 			HashMap<String, Object> terms = new HashMap<>(2);
 			terms.put(Config._EMAIL, u.getEmail());
 			terms.put(Config._APPID, u.getAppid());
