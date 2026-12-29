@@ -68,7 +68,7 @@ public class SigninController {
 			return ResponseEntity.
 					status(HttpStatus.UNAUTHORIZED).
 					contentType(MediaType.TEXT_HTML).
-					body(page.getHTML(model.asMap()));
+					body(page == null ? "" : page.getHTML(model.asMap()));
 		}
 	}
 }
