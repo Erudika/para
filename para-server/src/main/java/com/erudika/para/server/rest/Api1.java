@@ -1425,11 +1425,11 @@ public final class Api1 {
 				return getStatusResponse(HttpStatus.REQUEST_TIMEOUT, "Import time limit exceeded.");
 			}
 			if (cause instanceof FileBackedRequestWrapper.BodyTooLargeException) {
-				return getStatusResponse(HttpStatus.BAD_REQUEST, "Request entity too large.");
+				return getStatusResponse(HttpStatus.PAYLOAD_TOO_LARGE, "Request entity too large.");
 			}
 			if (cause instanceof FileBackedRequestWrapper.ArchiveLimitException
 					|| cause instanceof ImportLimitException || cause instanceof StreamConstraintsException) {
-				return getStatusResponse(HttpStatus.BAD_REQUEST, "Import exceeds configured limits.");
+				return getStatusResponse(HttpStatus.PAYLOAD_TOO_LARGE, "Import exceeds configured limits.");
 			}
 		}
 		if (e instanceof IOException) {
