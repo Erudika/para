@@ -218,7 +218,7 @@ public class TwitterAuthFilter extends AbstractAuthenticationProcessingFilter {
 				EntityUtils.consumeQuietly(resp3.getEntity());
 			}
 
-			if (profile != null && profile.containsKey("id_str")) {
+			if (profile != null && StringUtils.isNotBlank((String) profile.get("id_str"))) {
 				String twitterId = (String) profile.get("id_str");
 				String pic = (String) profile.get("profile_image_url_https");
 				String alias = (String) profile.get("screen_name");
@@ -228,18 +228,19 @@ public class TwitterAuthFilter extends AbstractAuthenticationProcessingFilter {
 				user.setAppid(getAppid(app));
 				user.setIdentifier(Config.TWITTER_PREFIX + twitterId);
 				user.setEmail(email);
-				user = User.readUserForIdentifier(user);
+				// Only the immutable Twitter id may identify an account.
+				user = User.readUserForIdentifier(user, false);
 				if (user == null) {
 					//user is new
 					user = new User();
 					user.setActive(true);
 					user.setAppid(getAppid(app));
 					user.setEmail(StringUtils.isBlank(email) ? Utils.getNewId() + "@twitter.com" : email);
-					user.setName(StringUtils.isBlank(name) ? alias : name);
+					user.setName(StringUtils.defaultIfBlank(name, StringUtils.defaultIfBlank(alias, "No Name")));
 					user.setPassword(Utils.generateSecurityToken());
 					user.setPicture(getPicture(pic));
 					user.setIdentifier(Config.TWITTER_PREFIX + twitterId);
-					String id = user.create();
+					String id = user.create(false);
 					if (id == null) {
 						throw new AuthenticationServiceException("Authentication failed: cannot create new user.");
 					}
@@ -264,7 +265,7 @@ public class TwitterAuthFilter extends AbstractAuthenticationProcessingFilter {
 			user.setPicture(picture);
 			update = true;
 		}
-		if (!StringUtils.isBlank(email) && !Strings.CS.equals(user.getEmail(), email)) {
+		if (StringUtils.isBlank(user.getEmail()) && !StringUtils.isBlank(email)) {
 			user.setEmail(email);
 			update = true;
 		}

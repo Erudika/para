@@ -18,9 +18,14 @@
 package com.erudika.para.server.security.filters;
 
 import com.erudika.para.core.App;
+import com.erudika.para.core.Sysprop;
 import com.erudika.para.core.User;
 import com.erudika.para.core.exceptions.RateLimitException;
+import com.erudika.para.core.utils.Config;
+import com.erudika.para.core.utils.CoreUtils;
+import com.erudika.para.core.utils.Pager;
 import com.erudika.para.core.utils.Para;
+import com.erudika.para.core.utils.Utils;
 import com.erudika.para.server.security.AuthenticatedUserDetails;
 import com.erudika.para.server.security.SecurityUtils;
 import com.erudika.para.server.security.UserAuthentication;
@@ -28,6 +33,8 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.util.HashMap;
+import java.util.List;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
 import org.springframework.security.authentication.LockedException;
@@ -88,8 +95,10 @@ public class PasswordAuthFilter extends AbstractAuthenticationProcessingFilter {
 				}
 				if (User.passwordMatches(user) && Strings.CS.contains(user.getIdentifier(), "@")) {
 					//success!
-					user = User.readUserForIdentifier(user);
-					userAuth = new UserAuthentication(new AuthenticatedUserDetails(user));
+					user = User.readUserForIdentifier(user, false);
+					if (user != null) {
+						userAuth = new UserAuthentication(new AuthenticatedUserDetails(user));
+					}
 				}
 			} catch (RateLimitException e) {
 				throw new LockedException("Too many attempts - account " + user.getId() + " (" + user.getAppid() + "/"
@@ -108,7 +117,6 @@ public class PasswordAuthFilter extends AbstractAuthenticationProcessingFilter {
 	 */
 	public Authentication getOrCreateUser(App app, String accessToken) {
 		Authentication userAuth = null;
-		User user = new User();
 		if (accessToken != null && accessToken.contains(Para.getConfig().separator())) {
 			String[] parts = accessToken.split(Para.getConfig().separator(), 3);
 			String email = StringUtils.toRootLowerCase(parts[0]);
@@ -121,12 +129,17 @@ public class PasswordAuthFilter extends AbstractAuthenticationProcessingFilter {
 			u.setIdentifier(email);
 			u.setPassword(pass);
 			u.setEmail(email);
-			// NOTE TO SELF:
-			// do not overwrite 'u' here - overwrites the password hash!
-			user = User.readUserForIdentifier(u);
+			User existing = findUserByIdentifierReadOnly(appid, email);
 			try {
-				if (user == null) {
-					user = new User();
+				if (existing != null) {
+					if (User.passwordMatches(u)) {
+						User user = User.readUserForIdentifier(u, false);
+						if (user != null) {
+							userAuth = new UserAuthentication(new AuthenticatedUserDetails(user));
+						}
+					}
+				} else if (!emailExists(appid, email)) {
+					User user = new User();
 					user.setActive(Boolean.valueOf(Para.getConfig().getSettingForApp(app, "security.allow_unverified_emails",
 							Boolean.toString(Para.getConfig().allowUnverifiedEmails()))));
 					user.setAppid(appid);
@@ -134,18 +147,39 @@ public class PasswordAuthFilter extends AbstractAuthenticationProcessingFilter {
 					user.setIdentifier(email);
 					user.setEmail(email);
 					user.setPassword(pass);
-					if (user.create() != null) {
+					if (user.create(false) != null) {
 						// allow temporary first-time login without verifying email address
 						userAuth = new UserAuthentication(new AuthenticatedUserDetails(user));
 					}
-				} else if (User.passwordMatches(u)) {
-					userAuth = new UserAuthentication(new AuthenticatedUserDetails(user));
 				}
 			} catch (RateLimitException e) {
-				throw new LockedException("Too many attempts - account " + user.getId() + " (" + user.getAppid() + "/"
-						+ user.getIdentifier() + ") is locked.");
+				throw new LockedException("Too many attempts - account " + email + " (" + appid + "/"
+						+ email + ") is locked.");
 			}
 		}
 		return SecurityUtils.checkIfActive(userAuth, false);
+	}
+
+	private static User findUserByIdentifierReadOnly(String appid, String identifier) {
+		if (StringUtils.isBlank(appid) || StringUtils.isBlank(identifier)) {
+			return null;
+		}
+		Sysprop s = CoreUtils.getInstance().getDao().read(appid, identifier);
+		if (s != null && StringUtils.isNotBlank(s.getCreatorid())) {
+			return CoreUtils.getInstance().getDao().read(appid, s.getCreatorid());
+		}
+		return null;
+	}
+
+	private static boolean emailExists(String appid, String email) {
+		if (StringUtils.isBlank(appid) || StringUtils.isBlank(email)) {
+			return false;
+		}
+		HashMap<String, Object> terms = new HashMap<>(2);
+		terms.put(Config._EMAIL, email);
+		terms.put(Config._APPID, appid);
+		List<User> users = CoreUtils.getInstance().getSearch().findTerms(appid, Utils.type(User.class),
+				terms, true, new Pager(1));
+		return users != null && !users.isEmpty();
 	}
 }

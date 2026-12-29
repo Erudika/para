@@ -18,6 +18,7 @@
 package com.erudika.para.server.security.filters;
 
 import com.erudika.para.core.App;
+import com.erudika.para.core.Sysprop;
 import com.erudika.para.core.User;
 import com.erudika.para.core.utils.Config;
 import com.erudika.para.core.utils.CoreUtils;
@@ -215,7 +216,9 @@ public class PasswordlessAuthFilter extends AbstractAuthenticationProcessingFilt
 	 */
 	public Authentication getOrCreateUser(App app, String accessToken) {
 		Authentication userAuth = null;
-		User user = new User();
+		if (app == null || StringUtils.isBlank(accessToken)) {
+			return SecurityUtils.checkIfActive(null, false);
+		}
 		String secret = Para.getConfig().getSettingForApp(app, "app_secret_key", app.getSecret());
 		try {
 			SignedJWT jwt = SignedJWT.parse(accessToken);
@@ -225,43 +228,69 @@ public class PasswordlessAuthFilter extends AbstractAuthenticationProcessingFilt
 			String groups = jwt.getJWTClaimsSet().getStringClaim(Config._GROUPS);
 			String picture = jwt.getJWTClaimsSet().getStringClaim("picture");
 			String appid = app.getAppIdentifier();
+			if (StringUtils.isBlank(identifier)) {
+				logger.info("Authentication request failed because the JWT token has no user identifier.");
+				return SecurityUtils.checkIfActive(null, false);
+			}
+
+			// Validate the token signature before any lookup that could link or modify an account.
+			boolean validToken = SecurityUtils.isValidJWToken(secret, jwt);
+			if (!validToken) {
+				User candidate = findUserByIdentifierReadOnly(appid, identifier);
+				if (candidate != null) {
+					String userSecret = StringUtils.defaultString(candidate.getTokenSecret());
+					validToken = SecurityUtils.isValidJWToken(app.getSecret() + userSecret, jwt);
+				}
+			}
+			if (!validToken) {
+				logger.info("Authentication request failed because the provided JWT token is invalid. appid: '"
+						+ appid + "', user queried: " + identifier);
+				return SecurityUtils.checkIfActive(null, false);
+			}
 
 			User u = new User();
 			u.setAppid(appid);
 			u.setIdentifier(identifier);
 			u.setEmail(email);
-			user = User.readUserForIdentifier(u);
-			String userSecret = user != null ? user.getTokenSecret() : "";
-
-			if (SecurityUtils.isValidJWToken(secret, jwt) || SecurityUtils.isValidJWToken(app.getSecret() + userSecret, jwt)) {
-				// NOTE TO SELF:
-				// do not overwrite 'u' here - overwrites the password hash!
-				if (user == null) {
-					user = new User();
-					user.setActive(true);
-					user.setAppid(appid);
-					user.setName(name);
-					user.setGroups(StringUtils.isBlank(groups) ? User.Groups.USERS.toString() : groups);
-					user.setIdentifier(identifier);
-					user.setEmail(email);
-					user.setPicture(picture);
-					// allow temporary first-time login without verifying email address
-					user.create();
-				} else {
-					if (updateUserInfo(user, picture, email, name, accessToken, groups)) {
-						user.update();
-					}
+			// NOTE TO SELF:
+			// do not overwrite 'u' here - overwrites the password hash!
+			User user = User.readUserForIdentifier(u, false);
+			if (user == null) {
+				user = new User();
+				user.setActive(true);
+				user.setAppid(appid);
+				user.setName(name);
+				user.setGroups(StringUtils.isBlank(groups) ? User.Groups.USERS.toString() : groups);
+				user.setIdentifier(identifier);
+				user.setEmail(email);
+				user.setPicture(picture);
+				// allow temporary first-time login without verifying email address
+				String id = user.create(false);
+				if (id == null) {
+					logger.warn("Authentication failed: cannot create new passwordless user.");
+					return SecurityUtils.checkIfActive(null, false);
 				}
-				userAuth = new UserAuthentication(new AuthenticatedUserDetails(user));
 			} else {
-				logger.info("Authentication request failed because the provided JWT token is invalid. appid: '" +
-						app.getAppIdentifier() + "', user found: " + (user == null ? "none" : user.getId()) + ", "
-								+ "user queried: " + identifier);
+				if (updateUserInfo(user, picture, email, name, accessToken, groups)) {
+					user.update();
+				}
 			}
+			userAuth = new UserAuthentication(new AuthenticatedUserDetails(user));
 		} catch (ParseException e) {
 			logger.warn("Invalid token: " + e.getMessage());
 		}
 		return SecurityUtils.checkIfActive(userAuth, false);
+	}
+
+	private static User findUserByIdentifierReadOnly(String appid, String identifier) {
+		if (StringUtils.isBlank(appid) || StringUtils.isBlank(identifier)) {
+			return null;
+		}
+		Sysprop s = CoreUtils.getInstance().getDao().read(appid, identifier);
+		if (s != null && StringUtils.isNotBlank(s.getCreatorid())) {
+			return CoreUtils.getInstance().getDao().read(appid, s.getCreatorid());
+		}
+		return null;
 	}
 
 	private boolean updateUserInfo(User user, String picture, String email, String name, String accessToken, String groups) {
@@ -270,7 +299,7 @@ public class PasswordlessAuthFilter extends AbstractAuthenticationProcessingFilt
 			user.setPicture(picture);
 			update = true;
 		}
-		if (!StringUtils.isBlank(email) && !Strings.CS.equals(user.getEmail(), email)) {
+		if (StringUtils.isBlank(user.getEmail()) && !StringUtils.isBlank(email)) {
 			user.setEmail(email);
 			update = true;
 		}

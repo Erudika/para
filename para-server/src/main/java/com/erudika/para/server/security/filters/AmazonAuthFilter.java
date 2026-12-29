@@ -160,7 +160,7 @@ public class AmazonAuthFilter extends AbstractAuthenticationProcessingFilter {
 				EntityUtils.consumeQuietly(respEntity);
 			}
 
-			if (profile != null && profile.containsKey("user_id")) {
+			if (profile != null && StringUtils.isNotBlank((String) profile.get("user_id"))) {
 				String amazonId = (String) profile.get("user_id");
 				String email = (String) profile.get("email");
 				String name = (String) profile.get("name");
@@ -168,7 +168,8 @@ public class AmazonAuthFilter extends AbstractAuthenticationProcessingFilter {
 				user.setAppid(getAppid(app));
 				user.setIdentifier(Config.AMAZON_PREFIX + amazonId);
 				user.setEmail(email);
-				user = User.readUserForIdentifier(user);
+				// Only the immutable Amazon user id may identify an account.
+				user = User.readUserForIdentifier(user, false);
 				if (user == null) {
 					//user is new
 					user = new User();
@@ -177,10 +178,11 @@ public class AmazonAuthFilter extends AbstractAuthenticationProcessingFilter {
 					user.setEmail(StringUtils.isBlank(email) ? Utils.getNewId() + "@amazon.com" : email);
 					user.setName(StringUtils.isBlank(name) ? "No Name" : name);
 					user.setPassword(Utils.generateSecurityToken());
-					user.setPicture("https://www.gravatar.com/avatar/" + Utils.md5(email) + "?d=mm&size=400");
+					user.setPicture("https://www.gravatar.com/avatar/" + Utils.md5(user.getEmail()) +
+							"?d=mm&size=400");
 					user.setIdentifier(Config.AMAZON_PREFIX + amazonId);
 					updateIdpAccessToken(user, accessToken);
-					String id = user.create();
+					String id = user.create(false);
 					if (id == null) {
 						throw new AuthenticationServiceException("Authentication failed: cannot create new user.");
 					}
@@ -200,7 +202,7 @@ public class AmazonAuthFilter extends AbstractAuthenticationProcessingFilter {
 	private boolean updateUserInfo(User user, String email, String name, String accessToken)
 			throws UnsupportedEncodingException {
 		boolean update = false;
-		if (!StringUtils.isBlank(email) && !Strings.CS.equals(user.getEmail(), email)) {
+		if (StringUtils.isBlank(user.getEmail()) && !StringUtils.isBlank(email)) {
 			user.setEmail(email);
 			update = true;
 		}

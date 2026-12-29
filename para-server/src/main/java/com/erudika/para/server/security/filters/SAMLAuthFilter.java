@@ -205,7 +205,8 @@ public class SAMLAuthFilter extends AbstractAuthenticationProcessingFilter {
 			user.setAppid(getAppid(app));
 			user.setIdentifier(Config.SAML_PREFIX.concat(samlUserId));
 			user.setEmail(email);
-			user = User.readUserForIdentifier(user);
+			// Only the immutable SAML user id may identify an account.
+			user = User.readUserForIdentifier(user, false);
 			if (user == null) {
 				user = new User();
 				user.setActive(true);
@@ -218,7 +219,7 @@ public class SAMLAuthFilter extends AbstractAuthenticationProcessingFilter {
 					user.setIdpAccessToken(getAccessTokenPayload(samlAttributes));
 				}
 				user.setIdentifier(Config.SAML_PREFIX.concat(samlUserId));
-				String id = user.create();
+				String id = user.create(false);
 				if (id == null) {
 					throw new AuthenticationServiceException("Authentication failed: cannot create new user.");
 				}
@@ -240,7 +241,7 @@ public class SAMLAuthFilter extends AbstractAuthenticationProcessingFilter {
 			user.setPicture(picture);
 			update = true;
 		}
-		if (!StringUtils.isBlank(email) && !Strings.CS.equals(user.getEmail(), email)) {
+		if (StringUtils.isBlank(user.getEmail()) && !StringUtils.isBlank(email)) {
 			user.setEmail(email);
 			update = true;
 		}
@@ -265,8 +266,9 @@ public class SAMLAuthFilter extends AbstractAuthenticationProcessingFilter {
 		String lnameParam = Para.getConfig().getSettingForApp(app, "security.saml.attributes.lastname", "LastName");
 		String emailDomain = Para.getConfig().getSettingForApp(app, "security.saml.domain", "paraio.com");
 
-		if (attributes.getAttributes().containsKey(useridIdParam)) {
-			data.put("uid", (String) attributes.getFirstAttribute(useridIdParam));
+		Object userIdValue = attributes.getFirstAttribute(useridIdParam);
+		if (userIdValue != null && StringUtils.isNotBlank(userIdValue.toString())) {
+			data.put("uid", userIdValue.toString());
 			data.put("domain", emailDomain);
 			if (attributes.getFirstAttribute(pictureParam) != null) {
 				data.put("pic", (String) attributes.getFirstAttribute(pictureParam));
@@ -300,7 +302,7 @@ public class SAMLAuthFilter extends AbstractAuthenticationProcessingFilter {
 	}
 
 	private boolean isAccessTokenDelegationEnabled(App app) {
-		return Boolean.parseBoolean(Para.getConfig().getSettingForApp(app, "security.ldap.token_delegation_enabled", "false"));
+		return Boolean.parseBoolean(Para.getConfig().getSettingForApp(app, "security.saml.token_delegation_enabled", "false"));
 	}
 
 	private static String getPicture(String pic) {

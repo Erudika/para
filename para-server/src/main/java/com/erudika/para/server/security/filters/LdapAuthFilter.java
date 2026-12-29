@@ -35,6 +35,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.util.Collections;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import org.apache.commons.lang3.StringUtils;
@@ -121,6 +122,10 @@ public class LdapAuthFilter extends AbstractAuthenticationProcessingFilter {
 		if (profile != null && profile.isEnabled() && profile.isAccountNonLocked() && profile.isAccountNonExpired()) {
 			boolean tokenDelegationEnabled = isAccessTokenDelegationEnabled(app);
 			String ldapAccountId = profile.getUsername();
+			if (StringUtils.isBlank(ldapAccountId)) {
+				LOG.error("Failed to create account - LDAP user has no username.");
+				return null;
+			}
 			String email = profile.getMail();
 			String name = getFullName(app, profile);
 			String adDomain = (String) app.getSetting("security.ldap.active_directory_domain");
@@ -148,7 +153,8 @@ public class LdapAuthFilter extends AbstractAuthenticationProcessingFilter {
 			user.setAppid(getAppid(app));
 			user.setIdentifier(Config.LDAP_PREFIX.concat(ldapAccountId));
 			user.setEmail(email);
-			user = User.readUserForIdentifier(user);
+			// Only the immutable LDAP account identifier may identify an account.
+			user = User.readUserForIdentifier(user, false);
 			if (user == null) {
 				//user is new
 				user = new User();
@@ -164,7 +170,7 @@ public class LdapAuthFilter extends AbstractAuthenticationProcessingFilter {
 					user.setIdpAccessToken(getAccessTokenPayload(profile));
 				}
 				user.setIdentifier(Config.LDAP_PREFIX.concat(ldapAccountId));
-				String id = user.create();
+				String id = user.create(false);
 				if (id == null) {
 					throw new AuthenticationServiceException("Authentication failed: cannot create new user.");
 				}
@@ -187,7 +193,7 @@ public class LdapAuthFilter extends AbstractAuthenticationProcessingFilter {
 			user.setPicture(pic);
 			update = true;
 		}
-		if (!StringUtils.isBlank(email) && !Strings.CS.equals(user.getEmail(), email)) {
+		if (StringUtils.isBlank(user.getEmail()) && !StringUtils.isBlank(email)) {
 			user.setEmail(email);
 			update = true;
 		}
@@ -292,6 +298,7 @@ public class LdapAuthFilter extends AbstractAuthenticationProcessingFilter {
 	}
 
 	private String getGravatar(String email) {
-		return "https://www.gravatar.com/avatar/" + Utils.md5(email.toLowerCase()) + "?size=400&d=mm&r=pg";
+		return "https://www.gravatar.com/avatar/" +
+				Utils.md5(StringUtils.defaultString(email).toLowerCase(Locale.ROOT)) + "?size=400&d=mm&r=pg";
 	}
 }

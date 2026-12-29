@@ -107,7 +107,7 @@ public class FacebookAuthFilter extends AbstractAuthenticationProcessingFilter {
 					userAuth = httpclient.execute(tokenPost, (resp1) -> {
 						// Facebook keep changing their API so we try to read the access_token by the old and new ways
 						String token = EntityUtils.toString(resp1.getEntity(), Para.getConfig().defaultEncoding());
-						String accessToken = parseAccessToken(token);
+						String accessToken = parseAccessToken(token, jreader);
 						if (accessToken != null) {
 							return getOrCreateUser(app, accessToken);
 						} else {
@@ -146,7 +146,7 @@ public class FacebookAuthFilter extends AbstractAuthenticationProcessingFilter {
 				if (respEntity != null) {
 					Map<String, Object> profile = jreader.readValue(respEntity.getContent());
 
-					if (profile != null && profile.containsKey("id")) {
+					if (profile != null && StringUtils.isNotBlank((String) profile.get("id"))) {
 						String fbId = (String) profile.get("id");
 						String email = (String) profile.get("email");
 						String name = (String) profile.get("name");
@@ -154,7 +154,8 @@ public class FacebookAuthFilter extends AbstractAuthenticationProcessingFilter {
 						user.setAppid(getAppid(app));
 						user.setIdentifier(Config.FB_PREFIX.concat(fbId));
 						user.setEmail(email);
-						user = User.readUserForIdentifier(user);
+						// Only the immutable Facebook id may identify an account.
+						user = User.readUserForIdentifier(user, false);
 						if (user == null) {
 							//user is new
 							user = new User();
@@ -165,7 +166,7 @@ public class FacebookAuthFilter extends AbstractAuthenticationProcessingFilter {
 							user.setPassword(Utils.generateSecurityToken());
 							user.setPicture(getPicture(fbId));
 							user.setIdentifier(Config.FB_PREFIX.concat(fbId));
-							String id = user.create();
+							String id = user.create(false);
 							if (id == null) {
 								throw new AuthenticationServiceException("Authentication failed: cannot create new user.");
 							}
@@ -195,7 +196,7 @@ public class FacebookAuthFilter extends AbstractAuthenticationProcessingFilter {
 			user.setPicture(picture);
 			update = true;
 		}
-		if (!StringUtils.isBlank(email) && !Strings.CS.equals(user.getEmail(), email)) {
+		if (StringUtils.isBlank(user.getEmail()) && !StringUtils.isBlank(email)) {
 			user.setEmail(email);
 			update = true;
 		}
@@ -214,16 +215,23 @@ public class FacebookAuthFilter extends AbstractAuthenticationProcessingFilter {
 		return null;
 	}
 
-	private String parseAccessToken(String token) throws JsonProcessingException {
-		if (token != null) {
-			if (token.startsWith("access_token")) {
-				return token.substring(token.indexOf('=') + 1, token.indexOf('&'));
-			} else {
-				Map<String, Object> tokenObject = jreader.readValue(token);
-				if (tokenObject != null && tokenObject.containsKey("access_token")) {
-					return (String) tokenObject.get("access_token");
-				}
+	static String parseAccessToken(String token, ObjectReader jreader) throws JsonProcessingException {
+		if (StringUtils.isBlank(token)) {
+			return null;
+		}
+		String trimmed = token.trim();
+		if (trimmed.startsWith("{")) {
+			Map<String, Object> tokenObject = jreader.readValue(trimmed);
+			if (tokenObject != null && tokenObject.get("access_token") != null) {
+				return StringUtils.trimToNull(String.valueOf(tokenObject.get("access_token")));
 			}
+			return null;
+		}
+		if (trimmed.startsWith("access_token=")) {
+			int start = "access_token=".length();
+			int end = trimmed.indexOf('&', start);
+			String value = end >= 0 ? trimmed.substring(start, end) : trimmed.substring(start);
+			return StringUtils.trimToNull(value);
 		}
 		return null;
 	}

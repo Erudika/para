@@ -32,6 +32,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import org.apache.commons.lang3.StringUtils;
@@ -159,19 +161,18 @@ public class GitHubAuthFilter extends AbstractAuthenticationProcessingFilter {
 				EntityUtils.consumeQuietly(respEntity);
 			}
 
-			if (profile != null && profile.containsKey("id")) {
-				Integer githubId = (Integer) profile.get("id");
+			if (profile != null && profile.get("id") != null) {
+				String githubId = String.valueOf(profile.get("id"));
 				String pic = (String) profile.get("avatar_url");
-				String email = (String) profile.get("email");
 				String name = (String) profile.get("name");
-				if (StringUtils.isBlank(email)) {
-					email = fetchUserEmail(githubId, accessToken);
-				}
+				// Never trust the public email field on /user - only a verified address from /user/emails.
+				String email = fetchUserEmail(githubId, accessToken);
 
 				user.setAppid(getAppid(app));
 				user.setIdentifier(Config.GITHUB_PREFIX + githubId);
 				user.setEmail(email);
-				user = User.readUserForIdentifier(user);
+				// Only the immutable GitHub numeric id may identify an account.
+				user = User.readUserForIdentifier(user, false);
 				if (user == null) {
 					//user is new
 					user = new User();
@@ -182,7 +183,7 @@ public class GitHubAuthFilter extends AbstractAuthenticationProcessingFilter {
 					user.setPassword(Utils.generateSecurityToken());
 					user.setPicture(getPicture(pic));
 					user.setIdentifier(Config.GITHUB_PREFIX + githubId);
-					String id = user.create();
+					String id = user.create(false);
 					if (id == null) {
 						throw new AuthenticationServiceException("Authentication failed: cannot create new user.");
 					}
@@ -207,7 +208,7 @@ public class GitHubAuthFilter extends AbstractAuthenticationProcessingFilter {
 			user.setPicture(picture);
 			update = true;
 		}
-		if (!StringUtils.isBlank(email) && !Strings.CS.equals(user.getEmail(), email)) {
+		if (StringUtils.isBlank(user.getEmail()) && !StringUtils.isBlank(email)) {
 			user.setEmail(email);
 			update = true;
 		}
@@ -230,11 +231,10 @@ public class GitHubAuthFilter extends AbstractAuthenticationProcessingFilter {
 		return null;
 	}
 
-	private String fetchUserEmail(Integer githubId, String accessToken) {
+	private String fetchUserEmail(String githubId, String accessToken) {
 		HttpGet emailsGet = new HttpGet(PROFILE_URL + "/emails");
 		emailsGet.setHeader(HttpHeaders.AUTHORIZATION, "token " + accessToken);
 		emailsGet.setHeader(HttpHeaders.ACCEPT, "application/json");
-		String defaultEmail = githubId + "@github.com";
 		try {
 			return httpclient.execute(emailsGet, (resp) -> {
 				HttpEntity respEntity = resp.getEntity();
@@ -242,25 +242,53 @@ public class GitHubAuthFilter extends AbstractAuthenticationProcessingFilter {
 					try (InputStream is = respEntity.getContent()) {
 						MappingIterator<Map<String, Object>> emails = jreader.readValues(is);
 						if (emails != null) {
-							String email = null;
+							List<Map<String, Object>> verified = new ArrayList<>();
 							while (emails.hasNext()) {
 								Map<String, Object> next = emails.next();
-								email = (String) next.get("email");
-								if (next.containsKey("primary") && (Boolean) next.get("primary")) {
-									break;
+								if (next != null) {
+									verified.add(next);
 								}
 							}
-							return email;
+							return selectVerifiedEmail(verified);
 						}
 					}
 					EntityUtils.consumeQuietly(respEntity);
 				}
-				return defaultEmail;
+				return null;
 			});
 		} catch (IOException e) {
-			logger.warn("Failed to fetch user email from GitHub, using default: " + defaultEmail);
+			logger.warn("Failed to fetch user email from GitHub.");
 		}
-		return defaultEmail;
+		return null;
+	}
+
+	static String selectVerifiedEmail(List<Map<String, Object>> emails) {
+		if (emails == null) {
+			return null;
+		}
+		String firstVerified = null;
+		for (Map<String, Object> emailEntry : emails) {
+			if (emailEntry == null || !isTrue(emailEntry.get("verified"))) {
+				continue;
+			}
+			Object emailValue = emailEntry.get("email");
+			String email = emailValue == null ? null : emailValue.toString();
+			if (!Utils.isValidEmail(email)) {
+				continue;
+			}
+			if (isTrue(emailEntry.get("primary"))) {
+				return email;
+			}
+			if (firstVerified == null) {
+				firstVerified = email;
+			}
+		}
+		return firstVerified;
+	}
+
+	private static boolean isTrue(Object value) {
+		return Boolean.TRUE.equals(value) ||
+				(value instanceof String && "true".equalsIgnoreCase(((String) value).trim()));
 	}
 
 	private String getAppid(App app) {

@@ -120,9 +120,8 @@ public class GenericOAuth2Filter extends AbstractAuthenticationProcessingFilter 
 				Map<String, Object> token = tokenRequest(app, authCode, SecurityUtils.getRedirectUrl(request), alias);
 				if (token != null) {
 					if (token.containsKey("access_token")) {
-						userAuth = getOrCreateUser(app, token.get("access_token") +
-								Para.getConfig().separator() + token.get("refresh_token") +
-								Para.getConfig().separator() + token.get("id_token"));
+						String tokenValue = tokenString(token);
+						userAuth = getOrCreateUser(app, tokenValue, alias);
 					} else {
 						LOG.info("OAuth 2.0 token request failed with response " + token);
 					}
@@ -155,22 +154,25 @@ public class GenericOAuth2Filter extends AbstractAuthenticationProcessingFilter 
 	public Authentication getOrCreateUser(App app, String accessToken, String alias) throws IOException {
 		UserAuthentication userAuth = null;
 		User user = new User();
-		if (accessToken != null) {
+		if (StringUtils.isNotBlank(accessToken)) {
 			String[] tokens = accessToken.split(Para.getConfig().separator());
 			String refreshToken = null;
 			String idToken = null;
 			if (tokens.length > 0) {
-				accessToken = tokens[0];
+				accessToken = StringUtils.trimToNull(tokens[0]);
 			}
 			if (tokens.length > 1) {
-				refreshToken = tokens[1];
+				refreshToken = StringUtils.trimToNull(tokens[1]);
 			}
 			if (tokens.length > 2) {
-				idToken = tokens[2];
+				idToken = StringUtils.trimToNull(tokens[2]);
+			}
+			if (StringUtils.isBlank(accessToken)) {
+				return SecurityUtils.checkIfActive(null, false);
 			}
 
 			boolean tokenDelegationEnabled = isAccessTokenDelegationEnabled(app, alias);
-			Map<String, Object> profile = fetchProfileFromIDP(app, accessToken, idToken, alias);
+			Map<String, Object> profile = fetchProfileFromIDP(app, accessToken, alias);
 
 			String accountIdParam = Para.getConfig().getSettingForApp(app, configKey("parameters.id", alias), "sub");
 			String pictureParam = Para.getConfig().getSettingForApp(app, configKey("parameters.picture", alias), "picture");
@@ -180,7 +182,8 @@ public class GenericOAuth2Filter extends AbstractAuthenticationProcessingFilter 
 			String gnParam = Para.getConfig().getSettingForApp(app, configKey("parameters.given_name", alias), "given_name");
 			String fnParam = Para.getConfig().getSettingForApp(app, configKey("parameters.family_name", alias), "family_name");
 
-			if (profile.containsKey(accountIdParam)) {
+			if (profile.containsKey(accountIdParam) && profile.get(accountIdParam) != null &&
+					StringUtils.isNotBlank(String.valueOf(profile.get(accountIdParam)))) {
 				Object accid = profile.get(accountIdParam);
 				String oauthAccountId = accid instanceof String ? (String) accid : String.valueOf(accid);
 				String email = getEmailFromProfile(profile, emailParam, oauthAccountId, emailDomain);
@@ -192,7 +195,8 @@ public class GenericOAuth2Filter extends AbstractAuthenticationProcessingFilter 
 				user.setAppid(getAppid(app));
 				user.setIdentifier(oauthPrefix(alias).concat(oauthAccountId));
 				user.setEmail(email);
-				user = User.readUserForIdentifier(user);
+				// Only the immutable IDP subject id may identify an account.
+				user = User.readUserForIdentifier(user, false);
 				if (user == null) {
 					//user is new
 					user = new User();
@@ -209,7 +213,7 @@ public class GenericOAuth2Filter extends AbstractAuthenticationProcessingFilter 
 					}
 					user.setPicture(getPicture(app, user, accessToken, alias, pic));
 					user.setIdentifier(oauthPrefix(alias).concat(oauthAccountId));
-					String id = user.create();
+					String id = user.create(false);
 					if (id == null) {
 						throw new AuthenticationServiceException("Authentication failed: cannot create new user.");
 					}
@@ -237,7 +241,7 @@ public class GenericOAuth2Filter extends AbstractAuthenticationProcessingFilter 
 			user.setPicture(picture);
 			update = true;
 		}
-		if (!StringUtils.isBlank(email) && !Strings.CS.equals(user.getEmail(), email)) {
+		if (StringUtils.isBlank(user.getEmail()) && !StringUtils.isBlank(email)) {
 			user.setEmail(email);
 			update = true;
 		}
@@ -279,10 +283,10 @@ public class GenericOAuth2Filter extends AbstractAuthenticationProcessingFilter 
 	public boolean isValidAccessToken(App app, User user) {
 		try {
 			String alias = oauthAlias(user.getIdentifier());
-			Map<String, Object> profile = fetchProfileFromIDP(app, user.getIdpAccessToken(), null, alias);
+			Map<String, Object> profile = fetchProfileFromIDP(app, user.getIdpAccessToken(), alias);
 			if (user.getIdpRefreshToken() != null) {
 				refreshTokens(app, user);
-				profile = fetchProfileFromIDP(app, user.getIdpAccessToken(), null, alias);
+				profile = fetchProfileFromIDP(app, user.getIdpAccessToken(), alias);
 			}
 			return profile != null && profile.containsKey(Para.getConfig().getSettingForApp(app,
 					configKey("parameters.id", alias), "sub"));
@@ -296,16 +300,12 @@ public class GenericOAuth2Filter extends AbstractAuthenticationProcessingFilter 
 	 * Sends a profile request to the IDP server with a given access token.
 	 * @param app an app object
 	 * @param accessToken access token
-	 * @param idToken ID token
-	 * @return null if the token was invalid or a map containing user information
+	 * @param alias alias
+	 * @return a map containing user information from the authenticated profile endpoint
 	 * @throws IOException if connection fails
 	 */
-	private Map<String, Object> fetchProfileFromIDP(App app, String accessToken, String idToken, String alias) throws IOException {
+	private Map<String, Object> fetchProfileFromIDP(App app, String accessToken, String alias) throws IOException {
 		Map<String, Object> profile = new HashMap<>();
-		if (Strings.CS.contains(idToken, ".")) {
-			String idTokenDecoded = Utils.base64dec(StringUtils.substringBetween(idToken, "."));
-			profile.putAll(jreader.readValue(idTokenDecoded));
-		}
 		String acceptHeader = Para.getConfig().getSettingForApp(app, configKey("accept_header", alias), "");
 		HttpGet profileGet = new HttpGet(Para.getConfig().getSettingForApp(app, configKey("profile_url", alias), ""));
 		profileGet.setHeader(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken);
@@ -320,7 +320,14 @@ public class GenericOAuth2Filter extends AbstractAuthenticationProcessingFilter 
 				String error = null;
 				if (respEntity != null) {
 					if (resp2.getCode() == HttpServletResponse.SC_OK) {
-						profile.putAll(jreader.readValue(respEntity.getContent()));
+						try {
+							Map<String, Object> fetched = jreader.readValue(respEntity.getContent());
+							if (fetched != null) {
+								profile.putAll(fetched);
+							}
+						} catch (Exception e) {
+							error = e.getMessage();
+						}
 					} else {
 						error = new String(respEntity.getContent().readAllBytes(), Para.getConfig().defaultEncoding());
 					}
@@ -409,13 +416,21 @@ public class GenericOAuth2Filter extends AbstractAuthenticationProcessingFilter 
 	}
 
 	private String oauthAlias(String identifier) {
-		if (identifier.startsWith(Config.OAUTH2_THIRD_PREFIX)) {
+		if (identifier != null && identifier.startsWith(Config.OAUTH2_THIRD_PREFIX)) {
 			return "third";
-		} else if (identifier.startsWith(Config.OAUTH2_SECOND_PREFIX)) {
+		} else if (identifier != null && identifier.startsWith(Config.OAUTH2_SECOND_PREFIX)) {
 			return "second";
 		} else {
 			return "";
 		}
+	}
+
+	private static String tokenString(Map<String, Object> token) {
+		String separator = Para.getConfig().separator();
+		String accessToken = token.get("access_token") == null ? "" : token.get("access_token").toString();
+		String refreshToken = token.get("refresh_token") == null ? "" : token.get("refresh_token").toString();
+		String idToken = token.get("id_token") == null ? "" : token.get("id_token").toString();
+		return accessToken + separator + refreshToken + separator + idToken;
 	}
 
 	private static String configKey(String key, String alias) {
@@ -429,7 +444,8 @@ public class GenericOAuth2Filter extends AbstractAuthenticationProcessingFilter 
 		if (pic != null) {
 			String avatar = pic;
 			if ("true".equals(Para.getConfig().getSettingForApp(app, configKey("download_avatars", alias), "false"))) {
-				avatar = fetchAvatar(app.getAppIdentifier().trim(), user.getId(), accessToken, pic);
+				String appid = app == null ? null : app.getAppIdentifier();
+				avatar = fetchAvatar(appid == null ? null : appid.trim(), user.getId(), accessToken, pic);
 			} else if (pic.contains("?")) {
 				// user picture migth contain size parameters - remove them
 				avatar = pic.substring(0, pic.indexOf('?'));

@@ -171,16 +171,19 @@ public class LinkedInAuthFilter extends AbstractAuthenticationProcessingFilter {
 				if (respEntity2 != null) {
 					JsonNode handle = jreader.readTree(respEntity2.getContent());
 					EntityUtils.consumeQuietly(respEntity2);
-					JsonNode emailNode = handle.at("/elements/0");
-					JsonNode emailNode2 = emailNode.at("/handle~");
-					if (!emailNode2.isMissingNode()) {
-						return emailNode2.at("/emailAddress").asText();
+					if (handle != null) {
+						JsonNode emailNode = handle.at("/elements/0");
+						JsonNode emailNode2 = emailNode.at("/handle~");
+						if (!emailNode2.isMissingNode()) {
+							return emailNode2.at("/emailAddress").asText();
+						}
 					}
 				}
 				return "";
 			});
 
-			if (profileNode != null && profileNode.hasNonNull("id")) {
+			if (profileNode != null && profileNode.hasNonNull("id") &&
+					StringUtils.isNotBlank(profileNode.get("id").asText())) {
 				String linkedInID = profileNode.get("id").asText();
 				String pic = getProfilePicture(profileNode);
 				String name = getFullName(profileNode);
@@ -188,7 +191,8 @@ public class LinkedInAuthFilter extends AbstractAuthenticationProcessingFilter {
 				user.setAppid(getAppid(app));
 				user.setIdentifier(Config.LINKEDIN_PREFIX.concat(linkedInID));
 				user.setEmail(email);
-				user = User.readUserForIdentifier(user);
+				// Only the immutable LinkedIn id may identify an account.
+				user = User.readUserForIdentifier(user, false);
 				if (user == null) {
 					//user is new
 					user = new User();
@@ -199,7 +203,7 @@ public class LinkedInAuthFilter extends AbstractAuthenticationProcessingFilter {
 					user.setPassword(Utils.generateSecurityToken());
 					user.setPicture(pic);
 					user.setIdentifier(Config.LINKEDIN_PREFIX.concat(linkedInID));
-					String id = user.create();
+					String id = user.create(false);
 					if (id == null) {
 						throw new AuthenticationServiceException("Authentication failed: cannot create new user.");
 					}
@@ -222,7 +226,7 @@ public class LinkedInAuthFilter extends AbstractAuthenticationProcessingFilter {
 			user.setPicture(pic);
 			update = true;
 		}
-		if (!StringUtils.isBlank(email) && !Strings.CS.equals(user.getEmail(), email)) {
+		if (StringUtils.isBlank(user.getEmail()) && !StringUtils.isBlank(email)) {
 			user.setEmail(email);
 			update = true;
 		}

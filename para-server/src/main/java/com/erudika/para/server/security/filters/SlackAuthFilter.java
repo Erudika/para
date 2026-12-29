@@ -163,26 +163,25 @@ public class SlackAuthFilter extends AbstractAuthenticationProcessingFilter {
 				EntityUtils.consumeQuietly(respEntity);
 			}
 
-			if (profile != null && profile.containsKey("user")) {
+			if (profile != null && profile.get("user") instanceof Map) {
 				Map<String, Object> userData = (Map<String, Object>) profile.get("user");
-				Map<String, Object> teamData = (Map<String, Object>) profile.get("team");
+				Map<String, Object> teamData = profile.get("team") instanceof Map ?
+						(Map<String, Object>) profile.get("team") : null;
 				String slackId = (String) userData.get("id");
+				if (StringUtils.isBlank(slackId)) {
+					logger.info("Authentication request failed because Slack profile is missing the user id");
+					return SecurityUtils.checkIfActive(null, false);
+				}
 				String pic = (String) userData.get("image_512");
 				String email = (String) userData.get("email");
 				String name = (String) userData.get("name");
-				String team = "default";
-				if (teamData != null && teamData.containsKey("id")) {
-					team = (String) teamData.get("id");
-					if (teamData.containsKey("name")) {
-						team = team.concat(Para.getConfig().separator()).concat(Utils.base64enc(((String)
-								teamData.get("name")).getBytes(Para.getConfig().defaultEncoding())));
-					}
-				}
+				String identifier = getIdentifier(slackId, teamData);
 
 				user.setAppid(getAppid(app));
-				user.setIdentifier(Config.SLACK_PREFIX + slackId + Para.getConfig().separator() + team);
+				user.setIdentifier(identifier);
 				user.setEmail(email);
-				user = User.readUserForIdentifier(user);
+				// Only the workspace-scoped immutable Slack id may identify an account.
+				user = User.readUserForIdentifier(user, false);
 				if (user == null) {
 					//user is new
 					user = new User();
@@ -192,9 +191,9 @@ public class SlackAuthFilter extends AbstractAuthenticationProcessingFilter {
 					user.setName(StringUtils.isBlank(name) ? "No Name" : name);
 					user.setPassword(Utils.generateSecurityToken());
 					user.setPicture(getPicture(pic));
-					user.setIdentifier(Config.SLACK_PREFIX + slackId);
+					user.setIdentifier(identifier);
 					updateIdpAccessToken(user, accessToken);
-					String id = user.create();
+					String id = user.create(false);
 					if (id == null) {
 						throw new AuthenticationServiceException("Authentication failed: cannot create new user.");
 					}
@@ -219,7 +218,7 @@ public class SlackAuthFilter extends AbstractAuthenticationProcessingFilter {
 			user.setPicture(picture);
 			update = true;
 		}
-		if (!StringUtils.isBlank(email) && !Strings.CS.equals(user.getEmail(), email)) {
+		if (StringUtils.isBlank(user.getEmail()) && !StringUtils.isBlank(email)) {
 			user.setEmail(email);
 			update = true;
 		}
@@ -238,6 +237,23 @@ public class SlackAuthFilter extends AbstractAuthenticationProcessingFilter {
 			return true;
 		}
 		return false;
+	}
+
+	static String getIdentifier(String slackId, Map<String, Object> teamData) {
+		String team = "default";
+		if (teamData != null && StringUtils.isNotBlank((String) teamData.get("id"))) {
+			team = (String) teamData.get("id");
+			Object teamName = teamData.get("name");
+			if (teamName != null) {
+				try {
+					team = team.concat(Para.getConfig().separator()).
+							concat(Utils.base64enc(teamName.toString().getBytes(Para.getConfig().defaultEncoding())));
+				} catch (UnsupportedEncodingException e) {
+					logger.debug("Failed to encode Slack team name.", e);
+				}
+			}
+		}
+		return Config.SLACK_PREFIX + slackId + Para.getConfig().separator() + team;
 	}
 
 	private static String getPicture(String pic) {
