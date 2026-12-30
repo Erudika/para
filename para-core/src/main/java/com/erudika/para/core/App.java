@@ -756,6 +756,9 @@ public class App implements ParaObject, Serializable {
 	 */
 	public boolean grantResourcePermission(String subjectid, String resourcePath,
 			EnumSet<AllowedMethods> permission, boolean allowGuestAccess) {
+		if (!Utils.isValidUrlEncoding(resourcePath)) {
+			return false;
+		}
 		// urlDecode resource path & strip slashes at both ends
 		resourcePath = Utils.urlDecode(resourcePath);
 		resourcePath = Strings.CS.removeEnd(resourcePath, "/");
@@ -818,7 +821,7 @@ public class App implements ParaObject, Serializable {
 	 */
 	public boolean revokeResourcePermission(String subjectid, String resourcePath) {
 		if (!StringUtils.isBlank(subjectid) && getResourcePermissions().containsKey(subjectid) &&
-				!StringUtils.isBlank(resourcePath)) {
+				!StringUtils.isBlank(resourcePath) && Utils.isValidUrlEncoding(resourcePath)) {
 			// urlDecode resource path
 			resourcePath = Utils.urlDecode(resourcePath);
 			getResourcePermissions().get(subjectid).remove(resourcePath);
@@ -853,6 +856,9 @@ public class App implements ParaObject, Serializable {
 	public boolean isAllowedTo(String subjectid, String resourcePath, String httpMethod) {
 		boolean allow = false;
 		if (subjectid != null && !StringUtils.isBlank(resourcePath) && !StringUtils.isBlank(httpMethod)) {
+			if (!Utils.isValidUrlEncoding(resourcePath)) {
+				return false;
+			}
 			// urlDecode resource path
 			resourcePath = Utils.urlDecode(resourcePath);
 

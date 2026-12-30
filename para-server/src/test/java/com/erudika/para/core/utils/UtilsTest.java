@@ -234,6 +234,10 @@ public class UtilsTest {
 		assertNotNull(urlDecode(null));
 		assertEquals(" ", urlDecode("%20"));
 		assertEquals("&", urlDecode("&"));
+		assertEquals("%zz", urlDecode("%zz"));
+		assertTrue(isValidUrlEncoding(null));
+		assertTrue(isValidUrlEncoding("%20"));
+		assertFalse(isValidUrlEncoding("%zz"));
 	}
 
 	@Test

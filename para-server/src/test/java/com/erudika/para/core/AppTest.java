@@ -189,6 +189,8 @@ public class AppTest {
 		assertFalse(app.isAllowedTo("", "sysprops", POST.toString()));
 		assertTrue(app.isAllowedTo("123", "any", READ_ONLY.toString()));
 		assertTrue(app.isAllowedTo("", "any", READ_ONLY.toString()));
+		assertFalse(app.isAllowedTo("123", "_settings; =%zz/verify_marker", GET.toString()));
+		assertFalse(app.grantResourcePermission("123", "_settings;%20=%zz", READ));
 	}
 
 	@Test

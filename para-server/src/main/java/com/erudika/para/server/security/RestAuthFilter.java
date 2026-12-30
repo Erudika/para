@@ -126,7 +126,7 @@ public class RestAuthFilter extends GenericFilterBean implements InitializingBea
 		// - first read - used to calculate the signature
 		// - second read - used as request payload
 		HttpServletRequest request = incoming;
-		boolean proceed = true;
+		boolean proceed = false;
 		try {
 			// users are allowed to GET '/_me' - used on the client-side for checking authentication
 			String appid = RestUtils.extractAccessKey(request);
@@ -142,14 +142,24 @@ public class RestAuthFilter extends GenericFilterBean implements InitializingBea
 					request = new BufferedRequestWrapper(request);
 				}
 				proceed = appAuthRequestHandler(appid, request, response);
+			} else {
+				// Non-REST requests and '/_me' are handled by the other security filters.
+				proceed = true;
 			}
 		} catch (ImportDeadline.ExpiredException e) {
 			throw e;
 		} catch (Exception e) {
-			if (apiSecurityEnabled && request instanceof FileBackedRequestWrapper) {
+			if (apiSecurityEnabled) {
 				SecurityContextHolder.clearContext();
-				LOG.warn("Import authorization failed ({}).", e.getClass().getSimpleName());
-				RestUtils.returnStatusResponse(response, HttpServletResponse.SC_FORBIDDEN, "Import authorization failed.");
+				if (request instanceof FileBackedRequestWrapper) {
+					LOG.warn("Import authorization failed ({}).", e.getClass().getSimpleName());
+					RestUtils.returnStatusResponse(response, HttpServletResponse.SC_FORBIDDEN,
+							"Import authorization failed.");
+				} else {
+					LOG.error("Failed to authorize request.", e);
+					RestUtils.returnStatusResponse(response, HttpServletResponse.SC_FORBIDDEN,
+							"Authorization failed.");
+				}
 				return;
 			}
 			LOG.error("Failed to authorize request.", e);
@@ -276,6 +286,9 @@ public class RestAuthFilter extends GenericFilterBean implements InitializingBea
 			return true;
 		}
 		String resourcePath = RestUtils.extractResourcePath(request);
+		if (!Utils.isValidUrlEncoding(resourcePath)) {
+			return false;
+		}
 		if (resourcePath.matches("^_permissions/.+") && HttpMethod.GET.matches(request.getMethod())) {
 			return true; // allow permission checks, i.e. pc.isAllowed(), to go through
 		}

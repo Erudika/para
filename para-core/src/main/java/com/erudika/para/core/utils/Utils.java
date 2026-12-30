@@ -872,9 +872,26 @@ public final class Utils {
 	/////////////////////////////////////////////
 
 	/**
+	 * Checks if a string has valid URL percent-encoding.
+	 * @param s a string
+	 * @return true if the string is null or contains valid URL encoding
+	 */
+	public static boolean isValidUrlEncoding(String s) {
+		if (s == null) {
+			return true;
+		}
+		try {
+			URLDecoder.decode(s, Para.getConfig().defaultEncoding());
+			return true;
+		} catch (UnsupportedEncodingException | IllegalArgumentException ex) {
+			return false;
+		}
+	}
+
+	/**
 	 * Decodes a URL-encoded string.
 	 * @param s a string
-	 * @return the decoded string
+	 * @return the decoded string, or the original string if it contains invalid URL encoding
 	 */
 	public static String urlDecode(String s) {
 		if (s == null) {
@@ -885,6 +902,8 @@ public final class Utils {
 			decoded = URLDecoder.decode(s, Para.getConfig().defaultEncoding());
 		} catch (UnsupportedEncodingException ex) {
 			logger.error(null, ex);
+		} catch (IllegalArgumentException ex) {
+			logger.debug("Invalid URL encoding.", ex);
 		}
 		return decoded;
 	}
