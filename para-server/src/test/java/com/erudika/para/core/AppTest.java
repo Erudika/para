@@ -250,6 +250,41 @@ public class AppTest {
 	}
 
 	@Test
+	public void testIsAllowedImplicitlyOnlyForSelfUserResources() {
+		App app = new App(Config.PARA + "-implicit");
+		String userId = "user123";
+		app.grantResourcePermission(ALLOW_ALL, ALLOW_ALL, READ);
+		app.grantResourcePermission(userId, "secret/resource", NONE);
+
+		assertTrue(app.isAllowedTo(userId, "user/" + userId, GET.toString()));
+		assertTrue(app.isAllowedTo(userId, "users/" + userId, PATCH.toString()));
+		assertTrue(app.isAllowedTo(userId, "/user/" + userId, DELETE.toString()));
+		assertTrue(app.isAllowedTo(userId, "_id/" + userId, GET.toString()));
+
+		// implicit self-access must not authorize permission or settings endpoints
+		assertFalse(app.isAllowedTo(userId, "_permissions/" + userId, DELETE.toString()));
+		assertFalse(app.isAllowedTo(userId, "_permissions/" + userId, PATCH.toString()));
+		assertFalse(app.isAllowedTo(userId, "_settings/" + userId, DELETE.toString()));
+		assertFalse(app.isAllowedTo(userId, "other/" + userId, DELETE.toString()));
+		assertFalse(app.isAllowedTo(userId, "_id/" + userId, PATCH.toString()));
+		assertFalse(app.isAllowedTo(userId, "users/" + userId + "/extra", DELETE.toString()));
+		// explicit restrictions remain enforced
+		assertFalse(app.isAllowedTo(userId, "secret/resource", GET.toString()));
+
+		// implicit self-access works even when only explicit restrictions are present
+		App restrictedOnly = new App(Config.PARA + "-implicit-restricted");
+		restrictedOnly.grantResourcePermission(userId, "secret/resource", NONE);
+		assertTrue(restrictedOnly.isAllowedTo(userId, "user/" + userId, GET.toString()));
+		assertTrue(restrictedOnly.isAllowedTo(userId, "users/" + userId, PATCH.toString()));
+		assertTrue(restrictedOnly.isAllowedTo(userId, "user/" + userId, DELETE.toString()));
+		assertTrue(restrictedOnly.isAllowedTo(userId, "_id/" + userId, GET.toString()));
+		assertFalse(restrictedOnly.isAllowedTo(userId, "_permissions/" + userId, DELETE.toString()));
+		assertFalse(restrictedOnly.isAllowedTo(userId, "_permissions/" + userId, GET.toString()));
+		assertFalse(restrictedOnly.isAllowedTo(userId, "_permissions/" + userId, PATCH.toString()));
+		assertFalse(restrictedOnly.isAllowedTo(userId, "_id/" + userId, DELETE.toString()));
+	}
+
+	@Test
 	public void testIsAllowed() {
 		App app = new App();
 		assertFalse(app.isAllowed(null, null, null));

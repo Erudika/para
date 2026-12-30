@@ -971,11 +971,20 @@ public class App implements ParaObject, Serializable {
 		if (StringUtils.isBlank(subjectid) || StringUtils.isBlank(resourcePath) || StringUtils.isBlank(httpMethod)) {
 			return false;
 		}
-		if (resourcePath.endsWith("/" + subjectid)) {
-			// implicit permissions: a user can read/update/delete itself
-			return (httpMethod.equals("GET") || httpMethod.equals("PATCH") || httpMethod.equals("DELETE"));
+		String method = StringUtils.upperCase(httpMethod);
+		if (!"GET".equals(method) && !"PATCH".equals(method) && !"DELETE".equals(method)) {
+			return false;
 		}
-		return false;
+		String path = Strings.CS.removeStart(resourcePath, "/");
+		String userType = Utils.type(User.class);
+		String userIdPath = userType + "/" + subjectid;
+		String usersIdPath = Utils.singularToPlural(userType) + "/" + subjectid;
+		if (userIdPath.equals(path) || usersIdPath.equals(path)) {
+			// implicit permissions: a user can read/update/delete itself
+			return true;
+		}
+		// allow reading own object by id (GET /v1/_id/{id})
+		return "GET".equals(method) && ("_id/" + subjectid).equals(path);
 	}
 
 	/**
