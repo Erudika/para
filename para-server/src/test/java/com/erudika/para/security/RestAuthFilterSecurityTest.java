@@ -96,6 +96,29 @@ class RestAuthFilterSecurityTest {
 	}
 
 	@Test
+	void mexPathRequiresApiPermission() throws Exception {
+		MockHttpServletRequest request = request("GET", "/v1/_mex/" + user.getId());
+		MockHttpServletResponse response = new MockHttpServletResponse();
+		boolean[] called = {false};
+
+		new RestAuthFilter().doFilter(request, response, (req, res) -> called[0] = true);
+
+		assertEquals(403, response.getStatus());
+		assertFalse(called[0]);
+	}
+
+	@Test
+	void mePathStillReachesTheApplication() throws Exception {
+		MockHttpServletRequest request = request("GET", "/v1/_me");
+		MockHttpServletResponse response = new MockHttpServletResponse();
+		boolean[] called = {false};
+
+		new RestAuthFilter().doFilter(request, response, (req, res) -> called[0] = true);
+
+		assertTrue(called[0]);
+	}
+
+	@Test
 	void allowedResourcePathStillReachesTheApplication() throws Exception {
 		app.grantResourcePermission(user.getId(), "_settings", App.AllowedMethods.READ);
 		MockHttpServletRequest request = request("GET", "/v1/_settings/verify_marker");

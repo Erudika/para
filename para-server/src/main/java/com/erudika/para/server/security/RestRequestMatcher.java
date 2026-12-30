@@ -30,6 +30,7 @@ import java.util.LinkedList;
 import java.util.List;
 import java.util.Map.Entry;
 import java.util.Set;
+import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpMethod;
@@ -48,10 +49,10 @@ public final class RestRequestMatcher implements RequestMatcher {
 	private static final Logger logger = LoggerFactory.getLogger(RestRequestMatcher.class);
 	private static final List<ProtectedPath> PROTECTED_PATHS = new LinkedList<>();
 	private static final List<RequestMatcher> REST_MATCHERS = new LinkedList<>();
-	private static final RegexRequestMatcher REGEX = new RegexRequestMatcher("^/v\\d[\\.\\d]*/(?!(_me)).*", null, true);
-	private static final RegexRequestMatcher REGEX_STRICT = new RegexRequestMatcher("^/v\\d[\\.\\d]*/.*", null, true);
+	private static final RegexRequestMatcher REGEX = new RegexRequestMatcher("^/v\\d[\\.\\d]*/.*", null, true);
+	private static final Pattern ME_PATH = Pattern.compile("^/v\\d[\\.\\d]*/_me$", Pattern.CASE_INSENSITIVE);
 	private OrRequestMatcher orMatcher = null;
-	private final RegexRequestMatcher regex;
+	private final boolean strict;
 
 	static {
 		ConfigObject protectedResources = Para.getConfig().protectedPaths();
@@ -95,11 +96,11 @@ public final class RestRequestMatcher implements RequestMatcher {
 	}
 
 	/**
-	 * An instance of this class. Does not match /v1/_me.
+	 * An instance of this class. Does not match GET /v1/_me.
 	 */
 	public static final RestRequestMatcher INSTANCE = new RestRequestMatcher();
 	/**
-	 * An instance of this class. Matches /v1/_me.
+	 * An instance of this class. Matches GET /v1/_me.
 	 */
 	public static final RequestMatcher INSTANCE_STRICT = new RestRequestMatcher(true);
 
@@ -108,7 +109,7 @@ public final class RestRequestMatcher implements RequestMatcher {
 	}
 
 	private RestRequestMatcher(boolean strict) {
-		this.regex = strict ? REGEX_STRICT : REGEX;
+		this.strict = strict;
 		PROTECTED_PATHS.stream().filter(p -> p.isRest()).forEach(path -> {
 			path.getPatterns().forEach(pattern
 					-> path.getMethods().forEach(method
@@ -135,8 +136,28 @@ public final class RestRequestMatcher implements RequestMatcher {
 	@Override
 	public boolean matches(HttpServletRequest request) {
 		// Determine if the request is RESTful.
-		return !IgnoredRequestMatcher.INSTANCE.matches(request) &&
-				(regex.matches(request) || (orMatcher != null && orMatcher.matches(request)));
+		if (IgnoredRequestMatcher.INSTANCE.matches(request)) {
+			return false;
+		}
+		if (orMatcher != null && orMatcher.matches(request)) {
+			return true;
+		}
+		if (!REGEX.matches(request)) {
+			return false;
+		}
+		// Users are allowed to GET '/_me' only. Any other path or method is a REST request
+		// and must go through the regular API authorization checks.
+		return strict || !isMeRequest(request);
+	}
+
+	private boolean isMeRequest(HttpServletRequest request) {
+		if (!HttpMethod.GET.matches(request.getMethod())) {
+			return false;
+		}
+		String servletPath = request.getServletPath();
+		String pathInfo = request.getPathInfo();
+		String path = (servletPath == null ? "" : servletPath) + (pathInfo == null ? "" : pathInfo);
+		return ME_PATH.matcher(path).matches();
 	}
 
 }
