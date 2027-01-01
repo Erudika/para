@@ -141,11 +141,7 @@ public class PasswordlessAuthFilter extends AbstractAuthenticationProcessingFilt
 
 				if (!URI.create(returnToSuccess).isAbsolute() || !URI.create(returnToFailure).isAbsolute()) {
 					response.sendError(HttpStatus.BAD_REQUEST.value());
-					response.setStatus(HttpStatus.BAD_REQUEST.value());
-					String errorMsg = "Passwordless authentication failed for app '" + appid +
-							"', reason: redirect URL must be absolute.";
-					response.getWriter().print(errorMsg);
-					logger.warn(errorMsg);
+					logger.warn("Passwordless authentication failed: redirect URL must be absolute.");
 					return null;
 				}
 				if (auth == null) {

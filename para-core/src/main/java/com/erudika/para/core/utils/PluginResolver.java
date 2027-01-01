@@ -17,15 +17,18 @@
  */
 package com.erudika.para.core.utils;
 
+import java.io.BufferedReader;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
@@ -40,6 +43,7 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
 import java.util.jar.JarFile;
+import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
@@ -91,6 +95,9 @@ public final class PluginResolver {
 			"META-INF/services/com.erudika.para.core.email.Emailer",
 			"META-INF/services/com.erudika.para.core.rest.CustomResourceHandler");
 	private static final String CENTRAL = "https://repo1.maven.org/maven2/";
+	private static final Pattern GROUP_ID = Pattern.compile("[A-Za-z0-9_-]+(?:\\.[A-Za-z0-9_-]+)*");
+	private static final Pattern COORDINATE = Pattern.compile("(?!\\.{1,2}$)[A-Za-z0-9_.+-]+");
+	private static final Pattern DEPENDENCY_FILE = Pattern.compile("[A-Za-z0-9_.+-]+\\.jar");
 	private static final int CONNECT_TIMEOUT_SECONDS = 15;
 	private static final int REQUEST_TIMEOUT_SECONDS = 120;
 	/**
@@ -104,7 +111,7 @@ public final class PluginResolver {
 
 	private final HttpClient httpClient;
 	private final Path pluginFolder;
-	private final String repositoryUrl;
+	private final URI repository;
 
 	/**
 	 * Creates a resolver that writes into the configured plugin folder.
@@ -126,14 +133,20 @@ public final class PluginResolver {
 	 * Creates a resolver that writes into the given folder and fetches from the given repository.
 	 *
 	 * @param pluginFolder the destination folder for plugins and their dependencies
-	 * @param repositoryUrl base URL of the Maven repository to download from
+	 * @param repositoryUrl trusted HTTP(S) base URL of a Maven repository that serves artifacts directly
 	 */
 	public PluginResolver(Path pluginFolder, String repositoryUrl) {
 		this.pluginFolder = pluginFolder.toAbsolutePath().normalize();
-		this.repositoryUrl = repositoryUrl.endsWith("/") ? repositoryUrl : repositoryUrl + "/";
+		URI base = URI.create(repositoryUrl.endsWith("/") ? repositoryUrl : repositoryUrl + "/").normalize();
+		if (!("https".equalsIgnoreCase(base.getScheme()) || "http".equalsIgnoreCase(base.getScheme()))
+				|| base.getHost() == null || base.getRawUserInfo() != null
+				|| base.getRawQuery() != null || base.getRawFragment() != null) {
+			throw new IllegalArgumentException("Expected an HTTP(S) Maven repository base URL");
+		}
+		this.repository = base;
 		this.httpClient = HttpClient.newBuilder()
 				.connectTimeout(Duration.ofSeconds(CONNECT_TIMEOUT_SECONDS))
-				.followRedirects(HttpClient.Redirect.NORMAL)
+				.followRedirects(HttpClient.Redirect.NEVER)
 				.build();
 	}
 
@@ -159,6 +172,7 @@ public final class PluginResolver {
 		List<Path> jars;
 		try (var stream = Files.list(pluginFolder)) {
 			jars = stream.filter(path -> path.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".jar"))
+					.filter(path -> Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS))
 					.sorted().toList();
 		}
 		Map<String, PluginMetadata> plugins = new LinkedHashMap<>();
@@ -181,6 +195,7 @@ public final class PluginResolver {
 
 		List<ResolutionResult> results = new ArrayList<>();
 		for (PluginMetadata metadata : plugins.values()) {
+			validateCoordinates(metadata.groupId, metadata.artifactId, metadata.version);
 			results.add(resolvePluginJar(metadata.groupId, metadata.artifactId, metadata.version,
 					metadata.pluginJar));
 		}
@@ -204,21 +219,19 @@ public final class PluginResolver {
 	 * checksum verification
 	 */
 	public ResolutionResult resolvePlugin(String groupId, String artifactId, String version) throws IOException {
-		if (StringUtils.isAnyBlank(groupId, artifactId, version)) {
-			throw new IOException("Missing plugin coordinates");
-		}
+		validateCoordinates(groupId, artifactId, version);
 		Files.createDirectories(pluginFolder);
 		logger.info("Resolving plugin {}:{}:{}", groupId, artifactId, version);
 
 		String pluginFileName = artifactId + "-" + version + ".jar";
-		Path pluginJar = pluginFolder.resolve(pluginFileName);
+		Path pluginJar = pluginFile(pluginFileName);
 
 		boolean downloadedPlugin = false;
 		try {
-			if (Files.isRegularFile(pluginJar)) {
+			if (Files.isRegularFile(pluginJar, LinkOption.NOFOLLOW_LINKS)) {
 				logger.info("Plugin JAR already present: {}", pluginFileName);
 			} else {
-				download(artifactUrl(groupId, artifactId, version), pluginJar);
+				download(artifactPath(groupId, artifactId, version), pluginJar);
 				downloadedPlugin = true;
 			}
 
@@ -255,6 +268,7 @@ public final class PluginResolver {
 			if (parts.length < 4 || StringUtils.isBlank(parts[0]) || StringUtils.isBlank(parts[1])) {
 				continue;
 			}
+			validateCoordinates(parts[0], parts[1], parts[3]);
 			String gav = parts[0] + ":" + parts[1];
 			if (coordinates.putIfAbsent(gav, parts[3]) != null) {
 				continue;
@@ -291,12 +305,13 @@ public final class PluginResolver {
 
 			String depFileName = depArtifactId + "-" + depVersion + ".jar";
 			resolvedNames.add(depFileName);
-			Path target = pluginFolder.resolve(depFileName);
-			if (Files.isRegularFile(target)) {
+			Path target = pluginFile(depFileName);
+			String artifact = artifactPath(gav[0], depArtifactId, depVersion);
+			if (Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS)) {
 				boolean managed = previousClaims.contains(depFileName) || managedByOthers.contains(depFileName);
 				// Resolver-owned files are re-verified. An unclaimed file may have been supplied by an operator,
 				// so it is kept and never deleted by uninstall.
-				if (!managed || isValidChecksum(gav[0], depArtifactId, depVersion)) {
+				if (!managed || isValidChecksum(target, artifact)) {
 					logger.info("Dependency already present: {}", depFileName);
 					if (managed) {
 						claimedNames.add(depFileName);
@@ -305,7 +320,7 @@ public final class PluginResolver {
 				}
 				logger.warn("Checksum mismatch for existing {}, re-downloading", depFileName);
 			}
-			download(artifactUrl(gav[0], depArtifactId, depVersion), target);
+			download(artifact, target);
 			downloaded.add(target.toFile());
 			claimedNames.add(depFileName);
 
@@ -329,23 +344,23 @@ public final class PluginResolver {
 	 * @throws IOException if a file cannot be removed or its marker cannot be read
 	 */
 	public boolean uninstallPlugin(String artifactId, String version) throws IOException {
-		if (StringUtils.isAnyBlank(artifactId, version)) {
-			throw new IOException("Missing plugin coordinates");
-		}
-		Path pluginJar = pluginFolder.resolve(artifactId + "-" + version + ".jar");
-		if (!Files.isRegularFile(pluginJar)) {
+		validateArtifact(artifactId, version);
+		Path pluginJar = pluginFile(artifactId + "-" + version + ".jar");
+		if (!Files.isRegularFile(pluginJar, LinkOption.NOFOLLOW_LINKS)) {
 			return false;
 		}
-		Set<String> previousClaims = readDependencyMarker(artifactId);
+		Path marker = pluginFile(artifactId + ".deps");
+		Set<String> previousClaims = readMarker(marker);
 		Set<String> claimedByOthers = managedDependencies(artifactId);
 		Files.delete(pluginJar);
 		for (String dependency : previousClaims) {
 			if (!claimedByOthers.contains(dependency)) {
-				Files.deleteIfExists(pluginFolder.resolve(dependency));
-				logger.info("Removed stale dependency {}", dependency);
+				deleteDependency(dependency);
 			}
 		}
-		Files.deleteIfExists(pluginFolder.resolve(artifactId + ".deps"));
+		if (Files.isRegularFile(marker, LinkOption.NOFOLLOW_LINKS)) {
+			Files.deleteIfExists(marker);
+		}
 		return true;
 	}
 
@@ -386,7 +401,7 @@ public final class PluginResolver {
 		}
 		try (var stream = Files.list(pluginFolder)) {
 			for (Path candidate : stream.filter(path -> path.getFileName().toString().endsWith(".jar")).toList()) {
-				if (candidate.equals(retainedJar)) {
+				if (candidate.equals(retainedJar) || !Files.isRegularFile(candidate, LinkOption.NOFOLLOW_LINKS)) {
 					continue;
 				}
 				boolean pluginJar;
@@ -409,8 +424,23 @@ public final class PluginResolver {
 	}
 
 	private Set<String> readDependencyMarker(String artifactId) throws IOException {
-		Path marker = pluginFolder.resolve(artifactId + ".deps");
-		return Files.isRegularFile(marker) ? new LinkedHashSet<>(Files.readAllLines(marker)) : new LinkedHashSet<>();
+		return readMarker(pluginFile(artifactId + ".deps"));
+	}
+
+	private Set<String> readMarker(Path marker) throws IOException {
+		Set<String> names = new LinkedHashSet<>();
+		if (Files.isRegularFile(marker, LinkOption.NOFOLLOW_LINKS)) {
+			try (var reader = new BufferedReader(new InputStreamReader(
+					Files.newInputStream(marker, LinkOption.NOFOLLOW_LINKS), StandardCharsets.UTF_8))) {
+				String name;
+				while ((name = reader.readLine()) != null) {
+					if (DEPENDENCY_FILE.matcher(name).matches()) {
+						names.add(name);
+					}
+				}
+			}
+		}
+		return names;
 	}
 
 	/**
@@ -430,7 +460,7 @@ public final class PluginResolver {
 		}
 		for (File marker : markers) {
 			try {
-				managed.addAll(Files.readAllLines(marker.toPath()));
+				managed.addAll(readMarker(marker.toPath()));
 			} catch (IOException e) {
 				logger.warn("Could not read dependency marker {}", marker.getName(), e);
 			}
@@ -446,7 +476,7 @@ public final class PluginResolver {
 	 * @param managed the dependency files owned by plugins in this folder
 	 * @return the higher installed version, or null if nothing newer is installed
 	 */
-	private String newestManagedVersion(String artifactId, String requiredVersion, Set<String> managed) {
+	private String newestManagedVersion(String artifactId, String requiredVersion, Set<String> managed) throws IOException {
 		String prefix = artifactId + "-";
 		String newest = null;
 		for (String fileName : managed) {
@@ -454,7 +484,7 @@ public final class PluginResolver {
 				continue;
 			}
 			String version = fileName.substring(prefix.length(), fileName.length() - ".jar".length());
-			if (!Files.isRegularFile(pluginFolder.resolve(fileName))) {
+			if (!Files.isRegularFile(pluginFile(fileName), LinkOption.NOFOLLOW_LINKS)) {
 				continue;
 			}
 			if (compareVersions(version, requiredVersion) > 0
@@ -493,8 +523,8 @@ public final class PluginResolver {
 			if (version.equals(keepVersion) || compareVersions(keepVersion, version) <= 0) {
 				continue;
 			}
-			Path stale = pluginFolder.resolve(fileName);
-			if (Files.deleteIfExists(stale)) {
+			Path stale = pluginFile(fileName);
+			if (Files.isRegularFile(stale, LinkOption.NOFOLLOW_LINKS) && Files.deleteIfExists(stale)) {
 				logger.warn("Removed older dependency {} in favour of {}:{}",
 						fileName, artifactId, keepVersion);
 				removed.add(stale.toFile());
@@ -559,24 +589,37 @@ public final class PluginResolver {
 	 * @param keep the dependency file names this plugin now requires
 	 */
 	private void removeStaleDependencies(String artifactId, Set<String> keep) {
-		Path marker = pluginFolder.resolve(artifactId + ".deps");
 		try {
-			List<String> previous = Files.isRegularFile(marker) ? Files.readAllLines(marker) : List.of();
+			Path marker = pluginFile(artifactId + ".deps");
+			Set<String> previous = readMarker(marker);
 			Set<String> claimedByOthers = managedDependencies(artifactId);
 			for (String old : previous) {
 				if (keep.contains(old) || claimedByOthers.contains(old)) {
 					continue;
 				}
-				Path stale = pluginFolder.resolve(old);
-				if (Files.deleteIfExists(stale)) {
-					logger.info("Removed stale dependency {}", old);
-				}
+				deleteDependency(old);
 			}
-			Files.write(marker, keep);
+			writeAtomically(marker, String.join("\n", keep).getBytes(StandardCharsets.UTF_8));
 		} catch (IOException e) {
 			// Non-fatal: leftover files are a disk-usage concern, not a correctness one.
 			logger.warn("Could not update dependency marker for plugin {}", artifactId, e);
 		}
+	}
+
+	private void deleteDependency(String name) throws IOException {
+		Path stale = pluginFile(name);
+		if (Files.isRegularFile(stale, LinkOption.NOFOLLOW_LINKS) && Files.deleteIfExists(stale)) {
+			logger.info("Removed stale dependency {}", name);
+		}
+	}
+
+	private Path pluginFile(String name) throws IOException {
+		Path file = pluginFolder.resolve(name).normalize();
+		if (!file.startsWith(pluginFolder) || !pluginFolder.equals(file.getParent())
+				|| !file.getFileName().toString().equals(name)) {
+			throw new IOException("Expected a file name directly inside the plugin folder");
+		}
+		return file;
 	}
 
 	/**
@@ -616,13 +659,19 @@ public final class PluginResolver {
 	/**
 	 * Downloads an artifact and verifies its checksum before moving it into place.
 	 */
-	private void download(String url, Path target) throws IOException {
-		logger.debug("Downloading {}", url);
-		byte[] payload = fetch(url);
-		verifyChecksum(url, payload);
+	private void download(String artifact, Path target) throws IOException {
+		logger.debug("Downloading {}", artifact);
+		byte[] payload = fetch(artifact);
+		verifyChecksum(artifact, payload);
+		writeAtomically(target, payload);
+		logger.debug("Installed {}", target.getFileName());
+	}
 
-		Files.createDirectories(target.getParent());
-		Path tmp = Files.createTempFile(target.getParent(), target.getFileName().toString(), ".part");
+	private void writeAtomically(Path target, byte[] payload) throws IOException {
+		if (Files.isSymbolicLink(target)) {
+			throw new IOException("Refusing to replace a symbolic link in the plugin folder");
+		}
+		Path tmp = Files.createTempFile(pluginFolder, "para-", ".part");
 		try {
 			Files.write(tmp, payload);
 			// atomic so a half-written JAR is never visible to the classloader
@@ -630,15 +679,19 @@ public final class PluginResolver {
 		} finally {
 			Files.deleteIfExists(tmp);
 		}
-		logger.debug("Installed {}", target.getFileName());
 	}
 
 	/**
 	 * Fetches a URL, enforcing a size ceiling.
 	 */
-	private byte[] fetch(String url) throws IOException {
+	private byte[] fetch(String artifact) throws IOException {
+		URI url = repository.resolve(artifact);
+		if (!repository.getHost().equals(url.getHost()) || !repository.getScheme().equals(url.getScheme())
+				|| repository.getPort() != url.getPort() || !url.getRawPath().startsWith(repository.getRawPath())) {
+			throw new IOException("Artifact URL is outside the configured Maven repository");
+		}
 		try {
-			HttpRequest request = HttpRequest.newBuilder(URI.create(url))
+			HttpRequest request = HttpRequest.newBuilder(url)
 					.timeout(Duration.ofSeconds(REQUEST_TIMEOUT_SECONDS))
 					.header("User-Agent", "Para-PluginResolver")
 					.GET().build();
@@ -662,11 +715,10 @@ public final class PluginResolver {
 	 * accepted only when no SHA-256 exists. Fails closed when neither digest is published, so an artifact is never
 	 * installed unverified.
 	 */
-	private void verifyChecksum(String artifactUrl, byte[] payload) throws IOException {
-		String baseUrl = artifactUrl.substring(0, artifactUrl.lastIndexOf('/'));
-		String fileName = artifactUrl.substring(artifactUrl.lastIndexOf('/') + 1);
+	private void verifyChecksum(String artifact, byte[] payload) throws IOException {
+		String fileName = artifact.substring(artifact.lastIndexOf('/') + 1);
 
-		String sha256 = fetchDigest(baseUrl, fileName + ".sha256");
+		String sha256 = fetchDigest(artifact + ".sha256");
 		if (sha256 != null) {
 			String actual = sha256(payload);
 			if (!constantTimeEquals(sha256, actual)) {
@@ -677,7 +729,7 @@ public final class PluginResolver {
 			return;
 		}
 
-		String sha1 = fetchDigest(baseUrl, fileName + ".sha1");
+		String sha1 = fetchDigest(artifact + ".sha1");
 		if (sha1 != null) {
 			String actual = sha1(payload);
 			if (!constantTimeEquals(sha1, actual)) {
@@ -696,24 +748,17 @@ public final class PluginResolver {
 	/**
 	 * Checks whether the currently installed file for an artifact is still valid.
 	 */
-	private boolean isValidChecksum(String groupId, String artifactId, String version) {
-		Path target = pluginFolder.resolve(artifactId + "-" + version + ".jar");
-		if (!Files.isRegularFile(target)) {
-			return false;
-		}
-		String artifactUrl = artifactUrl(groupId, artifactId, version);
-		String baseUrl = artifactUrl.substring(0, artifactUrl.lastIndexOf('/'));
-		String fileName = artifactId + "-" + version + ".jar";
-		try {
-			byte[] existing = Files.readAllBytes(target);
-			String sha256 = fetchDigest(baseUrl, fileName + ".sha256");
+	private boolean isValidChecksum(Path target, String artifact) {
+		try (InputStream input = Files.newInputStream(target, LinkOption.NOFOLLOW_LINKS)) {
+			byte[] existing = readBounded(input, (int) MAX_ARTIFACT_BYTES, target.getFileName().toString());
+			String sha256 = fetchDigest(artifact + ".sha256");
 			if (sha256 != null) {
 				return constantTimeEquals(sha256, sha256(existing));
 			}
-			String sha1 = fetchDigest(baseUrl, fileName + ".sha1");
+			String sha1 = fetchDigest(artifact + ".sha1");
 			return sha1 != null && constantTimeEquals(sha1, sha1(existing));
 		} catch (IOException e) {
-			logger.debug("Could not verify existing {}", fileName, e);
+			logger.debug("Could not verify existing {}", target.getFileName(), e);
 			return false;
 		}
 	}
@@ -721,18 +766,32 @@ public final class PluginResolver {
 	/**
 	 * Fetches a published digest, returning null when it is not present.
 	 */
-	private String fetchDigest(String baseUrl, String suffix) {
+	private String fetchDigest(String digestPath) {
 		try {
-			byte[] body = fetch(baseUrl + "/" + suffix);
+			byte[] body = fetch(digestPath);
 			return new String(body, StandardCharsets.UTF_8).trim().toLowerCase(Locale.ROOT);
 		} catch (IOException e) {
-			logger.debug("No published digest {}", suffix, e);
+			logger.debug("No published digest {}", digestPath, e);
 			return null;
 		}
 	}
 
-	private String artifactUrl(String groupId, String artifactId, String version) {
-		return repositoryUrl + groupId.replace('.', '/') + "/" + artifactId + "/" + version
+	private static void validateCoordinates(String groupId, String artifactId, String version) throws IOException {
+		if (groupId == null || !GROUP_ID.matcher(groupId).matches()) {
+			throw new IOException("Invalid Maven group ID");
+		}
+		validateArtifact(artifactId, version);
+	}
+
+	private static void validateArtifact(String artifactId, String version) throws IOException {
+		if (!COORDINATE.matcher(StringUtils.defaultString(artifactId)).matches()
+				|| !COORDINATE.matcher(StringUtils.defaultString(version)).matches()) {
+			throw new IOException("Invalid Maven artifact ID or version");
+		}
+	}
+
+	private static String artifactPath(String groupId, String artifactId, String version) {
+		return groupId.replace('.', '/') + "/" + artifactId + "/" + version
 				+ "/" + artifactId + "-" + version + ".jar";
 	}
 

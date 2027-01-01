@@ -25,6 +25,7 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.security.MessageDigest;
 import java.util.List;
 import java.util.Map;
@@ -309,12 +310,15 @@ class PluginResolverTest {
 		PluginResolver resolver = new PluginResolver(libDir, baseUrl);
 		resolver.resolvePlugin("com.example", "test-plugin", "1.0.0");
 		resolver.resolvePlugin("com.example", "other-plugin", "1.0.0");
+		Path notes = Files.writeString(libDir.resolve("notes.txt"), "operator notes");
+		Files.writeString(libDir.resolve("test-plugin.deps"), "\nnotes.txt\n", StandardOpenOption.APPEND);
 
 		Assertions.assertTrue(resolver.uninstallPlugin("test-plugin", "1.0.0"));
 		Assertions.assertFalse(Files.exists(libDir.resolve("test-plugin-1.0.0.jar")));
 		Assertions.assertFalse(Files.exists(libDir.resolve("dependency-b-2.0.0.jar")));
 		Assertions.assertTrue(Files.isRegularFile(libDir.resolve("dependency-a-1.0.0.jar")));
 		Assertions.assertFalse(Files.exists(libDir.resolve("test-plugin.deps")));
+		Assertions.assertEquals("operator notes", Files.readString(notes));
 	}
 
 	@Test
@@ -328,10 +332,30 @@ class PluginResolverTest {
 	}
 
 	@Test
-	void rejectsBlankCoordinates() {
+	void rejectsInvalidCoordinates() {
 		PluginResolver resolver = new PluginResolver(libDir, baseUrl);
 		Assertions.assertThrows(IOException.class, () -> resolver.resolvePlugin("", "x", "1.0.0"));
 		Assertions.assertThrows(IOException.class, () -> resolver.resolvePlugin("g", null, "1.0.0"));
+		Assertions.assertThrows(IOException.class, () -> resolver.uninstallPlugin("not a Maven artifact", "1.0"));
+	}
+
+	@Test
+	void doesNotFollowRepositoryRedirects() throws IOException {
+		String artifactPath = "/com/example/test-plugin/1.0.0/test-plugin-1.0.0.jar";
+		server.createContext("/mirror" + artifactPath, exchange -> {
+			exchange.getResponseHeaders().set("Location", artifactPath);
+			exchange.sendResponseHeaders(302, -1);
+			exchange.close();
+		});
+		byte[] plugin = buildPluginJar("");
+		publish("/mirror" + artifactPath, plugin);
+		publish(artifactPath, plugin);
+
+		PluginResolver resolver = new PluginResolver(libDir, baseUrl + "/mirror");
+		IOException error = Assertions.assertThrows(IOException.class,
+				() -> resolver.resolvePlugin("com.example", "test-plugin", "1.0.0"));
+		Assertions.assertTrue(error.getMessage().contains("HTTP 302"));
+		Assertions.assertFalse(Files.exists(libDir.resolve("test-plugin-1.0.0.jar")));
 	}
 
 	/**

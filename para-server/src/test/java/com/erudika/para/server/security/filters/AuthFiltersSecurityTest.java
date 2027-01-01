@@ -60,6 +60,8 @@ import static org.mockito.ArgumentMatchers.eq;
 import org.mockito.Mockito;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.core.Authentication;
 
 class AuthFiltersSecurityTest {
@@ -261,6 +263,22 @@ class AuthFiltersSecurityTest {
 		assertEquals(victim.getIdentifier(), storedVictim.getIdentifier());
 		assertEquals(victim.getEmail(), storedVictim.getEmail());
 		verifyNoInteractions(search);
+	}
+
+	@Test
+	void testPasswordlessInvalidRedirectUsesGenericBadRequest() throws Exception {
+		App app = newApp();
+		app.addSetting("returnto", "/relative");
+		assertNotNull(dao.create(app));
+
+		MockHttpServletRequest request = new MockHttpServletRequest();
+		request.setServletPath("/passwordless_auth");
+		request.setParameter(Config._APPID, app.getAppIdentifier());
+		MockHttpServletResponse response = new MockHttpServletResponse();
+		assertNull(new PasswordlessAuthFilter("/passwordless_auth").attemptAuthentication(request, response));
+
+		assertEquals(400, response.getStatus());
+		assertEquals("", response.getContentAsString());
 	}
 
 	@Test
