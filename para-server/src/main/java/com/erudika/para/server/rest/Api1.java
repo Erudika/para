@@ -56,6 +56,7 @@ import com.erudika.para.server.utils.imports.FileBackedRequestWrapper;
 import com.erudika.para.server.utils.imports.ImportDeadline;
 import tools.jackson.core.JsonParser;
 import tools.jackson.core.JsonToken;
+import tools.jackson.core.ObjectReadContext;
 import tools.jackson.core.StreamReadConstraints;
 import tools.jackson.core.StreamWriteFeature;
 import tools.jackson.core.exc.StreamConstraintsException;
@@ -1487,7 +1488,7 @@ public final class Api1 {
 				.streamReadConstraints(StreamReadConstraints.builder().maxNestingDepth(128)
 						.maxStringLength((int) maxObjectBytes).maxNameLength((int) maxObjectBytes).build())
 				.build();
-		try (JsonParser parser = factory.createParser(entry)) {
+		try (JsonParser parser = factory.createParser(ObjectReadContext.empty(), entry)) {
 			if (parser.nextToken() != JsonToken.START_ARRAY) {
 				throw new IOException("Import entry must contain an array.");
 			}
