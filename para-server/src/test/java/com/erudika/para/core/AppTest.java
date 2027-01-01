@@ -312,6 +312,7 @@ public class AppTest {
 		assertTrue(app.isAllowed("user1", "posts", "PUT"));
 		assertFalse(app.isAllowed("user1", "posts123", "PUT")); // !!! important
 		assertTrue(app.isAllowed("user1", "posts/456", "PUT"));
+		assertFalse(app.isAllowedTo("user1", "posts123/456", "PUT"));
 		assertFalse(app.isAllowed("user1", "posts", "DELETE"));
 		assertTrue(app.isAllowed("user1", "posts/123", "DELETE"));
 		assertFalse(app.isAllowed("user1", "posts/1234", "DELETE")); // !!! important
@@ -321,6 +322,7 @@ public class AppTest {
 		assertTrue(app.isAllowed("user1", "_users/admins", "GET"));
 		assertFalse(app.isAllowed("user1", "_users/admins", "PUT"));
 		assertTrue(app.isAllowed("user1", "_users/admins/123", "GET"));
+		assertFalse(app.isAllowedTo("user1", "_users/admins123/123", "GET"));
 		assertFalse(app.isAllowed("user1", "_users/admins/123", "PUT"));
 		assertFalse(app.isAllowed("user1", "_users/admin", "GET"));
 		assertFalse(app.isAllowed("user1", "_users/123", "GET"));
@@ -367,6 +369,7 @@ public class AppTest {
 		assertFalse(app.isAllowedTo(ALLOW_ALL, "wildcard", "get"));
 		assertTrue(app.isAllowedTo(ALLOW_ALL, "wildcard/123", "get"));
 		assertTrue(app.isAllowedTo(ALLOW_ALL, "wildcard/123/456", "get"));
+		assertFalse(app.isAllowedTo(ALLOW_ALL, "wildcard123/456", "get"));
 		assertFalse(app.isAllowedTo(ALLOW_ALL, "wildcard/123/456", "POST"));
 
 		app.grantResourcePermission(ALLOW_ALL, "/notwildcard/test", READ);

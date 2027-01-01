@@ -910,7 +910,7 @@ public class App implements ParaObject, Serializable {
 				// we don't want 'users/someth' to match, but only the exact full path
 				String fragment = resourcePath.substring(0, resourcePath.lastIndexOf('/'));
 				for (String resource : getResourcePermissions().get(subjectid).keySet()) {
-					if (Strings.CS.startsWith(fragment, resource) &&
+					if (fragment.equals(resource) &&
 							pathMatches(subjectid, resource, httpMethod, wildcard)) {
 						allowed = true;
 						break;
