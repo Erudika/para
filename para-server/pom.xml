@@ -16,6 +16,8 @@
 
 	<properties>
 		<openSamlVer>5.3.0</openSamlVer>
+		<bouncyCastleVer>1.87</bouncyCastleVer>
+		<guavaVer>33.8.0-jre</guavaVer>
 
 		<!-- PLUGINS -->
 		<!--===== LUCENE =====-->
@@ -39,6 +41,32 @@
 		<!--===== AWS SQS =====-->
 		<sqsPluginVer>1.52.4</sqsPluginVer>
 	</properties>
+
+	<dependencyManagement>
+		<dependencies>
+			<!-- OpenSAML 5.3.0 still pulls older, vulnerable Bouncy Castle and Guava versions -->
+			<dependency>
+				<groupId>org.bouncycastle</groupId>
+				<artifactId>bcprov-jdk18on</artifactId>
+				<version>${bouncyCastleVer}</version>
+			</dependency>
+			<dependency>
+				<groupId>org.bouncycastle</groupId>
+				<artifactId>bcpkix-jdk18on</artifactId>
+				<version>${bouncyCastleVer}</version>
+			</dependency>
+			<dependency>
+				<groupId>org.bouncycastle</groupId>
+				<artifactId>bcutil-jdk18on</artifactId>
+				<version>${bouncyCastleVer}</version>
+			</dependency>
+			<dependency>
+				<groupId>com.google.guava</groupId>
+				<artifactId>guava</artifactId>
+				<version>${guavaVer}</version>
+			</dependency>
+		</dependencies>
+	</dependencyManagement>
 
 	<dependencies>
 		<dependency>
@@ -195,6 +223,12 @@
 			<groupId>org.springframework.ldap</groupId>
 			<artifactId>spring-ldap-test</artifactId>
 			<scope>test</scope>
+			<exclusions>
+				<exclusion>
+					<groupId>com.google.code.typica</groupId>
+					<artifactId>typica</artifactId>
+				</exclusion>
+			</exclusions>
 		</dependency>
 		<dependency>
 			<groupId>org.springframework</groupId>

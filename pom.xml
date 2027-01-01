@@ -79,6 +79,11 @@
 
 		<deployPluginVer>3.2.0</deployPluginVer>
 		<metricsVer>4.2.39</metricsVer>
+
+		<!-- Override Spring Boot's managed versions to pick up security patches -->
+		<httpclient5.version>5.6.6</httpclient5.version>
+		<jackson-2-bom.version>2.21.10</jackson-2-bom.version>
+		<jakarta-validation.version>4.0.0-M1</jakarta-validation.version>
 	</properties>
 
 	<dependencies>
