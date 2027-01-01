@@ -27,11 +27,11 @@ import com.erudika.para.core.utils.Utils;
 import com.erudika.para.server.rest.RestUtils;
 import static com.erudika.para.server.rest.RestUtils.getStatusResponse;
 import com.erudika.para.server.security.SecurityUtils;
-import com.fasterxml.jackson.core.JsonParser;
-import com.fasterxml.jackson.databind.DeserializationContext;
-import com.fasterxml.jackson.databind.JsonDeserializer;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import tools.jackson.core.JsonParser;
+import tools.jackson.databind.DeserializationContext;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.annotation.JsonDeserialize;
+import tools.jackson.databind.json.JsonMapper;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -66,6 +66,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.multipart.MultipartFile;
+import tools.jackson.databind.ValueDeserializer;
 
 /**
  * Various utilities for HTTP stuff - cookies, AJAX, etc.
@@ -597,12 +598,12 @@ public final class HttpUtils {
 			abstract MultipartFile getFile();
 		}
 
-		static class MultipartFileDeserializer extends JsonDeserializer<MultipartFile> {
+		static class MultipartFileDeserializer extends ValueDeserializer<MultipartFile> {
 
 			MultipartFileDeserializer() { }
 
 			@Override
-			public MultipartFile deserialize(JsonParser p, DeserializationContext ctxt) throws IOException {
+			public MultipartFile deserialize(JsonParser p, DeserializationContext ctxt) {
 				String n = p.currentName();
 				String f = p.getValueAsString();
 				if (f.indexOf(";base64,") > 255) {
@@ -648,11 +649,11 @@ public final class HttpUtils {
 		 * @return a new instance or null
 		 */
 		public static MultipartForm fromJson(InputStream json) {
-			ObjectMapper mapper = new ObjectMapper();
-			mapper.addMixIn(MultipartForm.class, MultipartFormMixin.class);
+			ObjectMapper mapper = JsonMapper.builder()
+					.addMixIn(MultipartForm.class, MultipartFormMixin.class)
+					.build();
 			try {
-				MultipartForm formData = mapper.readValue(json, MultipartForm.class);
-				return formData;
+				return mapper.readValue(json, MultipartForm.class);
 			} catch (Exception e) {
 				logger.error("Failed to deserialize MultipartForm: {}", e.getMessage());
 			}

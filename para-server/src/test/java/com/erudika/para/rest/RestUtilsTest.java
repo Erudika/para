@@ -29,7 +29,6 @@ import com.erudika.para.server.ParaServer;
 import com.erudika.para.server.rest.GenericExceptionMapper;
 import com.erudika.para.server.security.AuthenticatedUserDetails;
 import static com.erudika.para.server.rest.RestUtils.*;
-import com.fasterxml.jackson.core.JsonProcessingException;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
@@ -54,6 +53,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
+
 /**
  *
  * @author Alex Bogdanovski [alex@erudika.com]
@@ -83,7 +83,7 @@ public class RestUtilsTest {
 		Para.destroy();
 	}
 
-	private InputStream getInputStream(Object obj) throws JsonProcessingException {
+	private InputStream getInputStream(Object obj) {
 		if (obj != null) {
 			return new ByteArrayInputStream(ParaObjectUtils.getJsonWriter().
 					forType(obj.getClass()).writeValueAsBytes(obj));
@@ -101,7 +101,7 @@ public class RestUtilsTest {
 	}
 
 	@Test
-	public void testGetCreateUpdateDeleteResponse() throws JsonProcessingException {
+	public void testGetCreateUpdateDeleteResponse() {
 		Tag t = new Tag("tag");
 		App rootApp = new App(Para.getConfig().appName());
 		App notRootApp = new App("anotherApp");
@@ -146,7 +146,7 @@ public class RestUtilsTest {
 	 * was mutated even though the request was rejected.
 	 */
 	@Test
-	public void testUpdateByAnotherAppIsRejectedAndDoesNotMutateTarget() throws JsonProcessingException {
+	public void testUpdateByAnotherAppIsRejectedAndDoesNotMutateTarget() {
 		App rootApp = new App(Para.getConfig().appName());
 		rootApp.setName("root-app-name");
 		App otherApp = new App("other-app");
@@ -169,7 +169,7 @@ public class RestUtilsTest {
 	 * that the app protects with the "OWN" permission.
 	 */
 	@Test
-	public void testUpdateByUserWithoutOwnershipIsRejected() throws JsonProcessingException {
+	public void testUpdateByUserWithoutOwnershipIsRejected() {
 		App app = new App("test-app");
 		app.setResourcePermissions(ownOnlyPermissions());
 
@@ -199,7 +199,7 @@ public class RestUtilsTest {
 	 * The reordering done for commit 4d3831d2 must not break updates that are actually allowed.
 	 */
 	@Test
-	public void testAuthorizedUpdateStillAppliesFields() throws JsonProcessingException {
+	public void testAuthorizedUpdateStillAppliesFields() {
 		App rootApp = new App(Para.getConfig().appName());
 		Tag tag = new Tag("authorized-tag");
 		tag.setName("original-name");

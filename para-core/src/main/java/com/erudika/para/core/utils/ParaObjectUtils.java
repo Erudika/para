@@ -31,13 +31,13 @@ import com.erudika.para.core.Webhook;
 import com.erudika.para.core.annotations.Stored;
 import static com.erudika.para.core.utils.Utils.getAllDeclaredFields;
 import com.fasterxml.jackson.annotation.JsonInclude;
-import com.fasterxml.jackson.databind.DeserializationFeature;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.ObjectReader;
-import com.fasterxml.jackson.databind.ObjectWriter;
-import com.fasterxml.jackson.databind.SerializationFeature;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectReader;
+import tools.jackson.databind.ObjectWriter;
+import tools.jackson.databind.SerializationFeature;
+import tools.jackson.databind.json.JsonMapper;
 import java.lang.annotation.Annotation;
 import java.lang.reflect.Field;
 import java.util.Arrays;
@@ -70,18 +70,16 @@ public final class ParaObjectUtils {
 	// maps lowercase simple names to class objects
 	private static final Map<String, Class<? extends ParaObject>> CORE_CLASSES = new DualHashBidiMap();
 	private static final Map<String, Class<? extends ParaObject>> CORE_PARA_CLASSES = new DualHashBidiMap();
-	private static final ObjectMapper JSON_MAPPER = new ObjectMapper();
+	private static final ObjectMapper JSON_MAPPER = JsonMapper.builder()
+			.enable(DeserializationFeature.ACCEPT_EMPTY_STRING_AS_NULL_OBJECT)
+			.disable(SerializationFeature.INDENT_OUTPUT)
+			.changeDefaultPropertyInclusion(incl -> incl.withContentInclusion(JsonInclude.Include.NON_NULL).withValueInclusion(JsonInclude.Include.NON_NULL))
+			.findAndAddModules()
+			.build();
 	private static final Set<String> RESERVED_TYPE_NAMES = Set.of("search", "utils", "para");
 	private static final Pattern VALID_TYPE_NAME = Pattern.compile("^[A-Za-z0-9][A-Za-z0-9._-]*$");
 
 	static {
-		JSON_MAPPER.disable(SerializationFeature.FAIL_ON_EMPTY_BEANS);
-		JSON_MAPPER.disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
-		JSON_MAPPER.enable(DeserializationFeature.ACCEPT_EMPTY_STRING_AS_NULL_OBJECT);
-		JSON_MAPPER.disable(SerializationFeature.INDENT_OUTPUT);
-		JSON_MAPPER.setDefaultPropertyInclusion(JsonInclude.Include.NON_NULL);
-		JSON_MAPPER.registerModule(new JavaTimeModule());
-		JSON_MAPPER.findAndRegisterModules();
 
 		CORE_PARA_CLASSES.put(Address.class.getSimpleName().toLowerCase(), Address.class);
 		CORE_PARA_CLASSES.put(App.class.getSimpleName().toLowerCase(), App.class);

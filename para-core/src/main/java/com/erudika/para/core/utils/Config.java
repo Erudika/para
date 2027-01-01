@@ -18,7 +18,6 @@
 package com.erudika.para.core.utils;
 
 import com.erudika.para.core.annotations.Documented;
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.typesafe.config.ConfigFactory;
 import com.typesafe.config.ConfigIncludeContext;
 import com.typesafe.config.ConfigIncluder;
@@ -50,6 +49,7 @@ import org.apache.commons.lang3.Strings;
 import org.apache.commons.lang3.math.NumberUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import tools.jackson.core.JacksonException;
 
 /**
  * This class loads configuration settings from a file and sets defaults.
@@ -428,7 +428,7 @@ public abstract class Config {
 				Map<String, Object> renderMap = new LinkedHashMap<>(getConfigMap());
 				renderMap.values().removeIf(Objects::isNull);
 				conf = ParaObjectUtils.getJsonWriter().writeValueAsString(renderMap);
-			} catch (JsonProcessingException ex) {
+			} catch (JacksonException ex) {
 				logger.error(null, ex);
 			}
 			return conf;
@@ -491,7 +491,7 @@ public abstract class Config {
 		if (StringUtils.isBlank(format) || "json".equalsIgnoreCase(format)) {
 			try {
 				return ParaObjectUtils.getJsonWriter().writeValueAsString(groupByCategory ? jsonMapByCat : jsonMap);
-			} catch (JsonProcessingException ex) {
+			} catch (JacksonException ex) {
 				logger.error(null, ex);
 			}
 		}

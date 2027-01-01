@@ -26,8 +26,8 @@ import com.erudika.para.core.utils.Utils;
 import com.erudika.para.server.security.AuthenticatedUserDetails;
 import com.erudika.para.server.security.SecurityUtils;
 import com.erudika.para.server.security.UserAuthentication;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectReader;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectReader;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -175,7 +175,7 @@ public class LinkedInAuthFilter extends AbstractAuthenticationProcessingFilter {
 						JsonNode emailNode = handle.at("/elements/0");
 						JsonNode emailNode2 = emailNode.at("/handle~");
 						if (!emailNode2.isMissingNode()) {
-							return emailNode2.at("/emailAddress").asText();
+							return emailNode2.at("/emailAddress").asString();
 						}
 					}
 				}
@@ -183,8 +183,8 @@ public class LinkedInAuthFilter extends AbstractAuthenticationProcessingFilter {
 			});
 
 			if (profileNode != null && profileNode.hasNonNull("id") &&
-					StringUtils.isNotBlank(profileNode.get("id").asText())) {
-				String linkedInID = profileNode.get("id").asText();
+					StringUtils.isNotBlank(profileNode.get("id").asString())) {
+				String linkedInID = profileNode.get("id").asString();
 				String pic = getProfilePicture(profileNode);
 				String name = getFullName(profileNode);
 
@@ -241,7 +241,7 @@ public class LinkedInAuthFilter extends AbstractAuthenticationProcessingFilter {
 		String url = "";
 		JsonNode picNode = profileNode.at("/profilePicture/displayImage~");
 		if (!picNode.isMissingNode()) {
-			List<String> elements = picNode.findValuesAsText("identifier");
+			List<String> elements = picNode.findValuesAsString("identifier");
 			for (String picUrl : elements) {
 				url = picUrl;
 				if (picUrl.contains("400_400")) {
@@ -255,8 +255,8 @@ public class LinkedInAuthFilter extends AbstractAuthenticationProcessingFilter {
 	private String getFullName(JsonNode profileNode) {
 		JsonNode fNameNode = profileNode.at("/firstName/localized");
 		JsonNode lNameNode = profileNode.at("/lastName/localized");
-		String fName = fNameNode.elements().hasNext() ? fNameNode.elements().next().textValue() : "";
-		String lName = lNameNode.elements().hasNext() ? lNameNode.elements().next().textValue() : "";
+		String fName = fNameNode.values().iterator().hasNext() ? fNameNode.values().iterator().next().stringValue() : "";
+		String lName = lNameNode.values().iterator().hasNext() ? lNameNode.values().iterator().next().stringValue() : "";
 		return (fName + " " + lName).trim();
 	}
 

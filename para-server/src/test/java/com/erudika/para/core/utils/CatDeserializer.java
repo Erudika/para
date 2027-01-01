@@ -17,11 +17,9 @@
  */
 package com.erudika.para.core.utils;
 
-import com.fasterxml.jackson.core.JsonParser;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.DeserializationContext;
-import com.fasterxml.jackson.databind.deser.std.StdDeserializer;
-import java.io.IOException;
+import tools.jackson.core.JsonParser;
+import tools.jackson.databind.DeserializationContext;
+import tools.jackson.databind.deser.std.StdDeserializer;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
 import org.apache.commons.lang3.math.NumberUtils;
@@ -35,7 +33,7 @@ public class CatDeserializer extends StdDeserializer<Cat> {
 	private static final long serialVersionUID = 1L;
 
 	public CatDeserializer() {
-		this(null);
+		this(Cat.class);
 	}
 
 	public CatDeserializer(Class<?> vc) {
@@ -43,9 +41,9 @@ public class CatDeserializer extends StdDeserializer<Cat> {
 	}
 
 	@Override
-	public Cat deserialize(JsonParser p, DeserializationContext ctxt) throws IOException, JsonProcessingException {
-		if (Strings.CS.contains(p.getText(), "::")) {
-			String[] vals = StringUtils.split(p.getText(), "::");
+	public Cat deserialize(JsonParser p, DeserializationContext ctxt) {
+		if (Strings.CS.contains(p.getString(), "::")) {
+			String[] vals = StringUtils.split(p.getString(), "::");
 			String name = vals[0];
 			int age = NumberUtils.toInt(vals[1], 0);
 			return new Cat(age, name);

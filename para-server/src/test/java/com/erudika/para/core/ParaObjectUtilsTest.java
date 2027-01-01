@@ -27,8 +27,8 @@ import static com.erudika.para.core.utils.ParaObjectUtils.getAppidFromAuthHeader
 import static com.erudika.para.core.utils.ParaObjectUtils.getCoreTypes;
 import static com.erudika.para.core.utils.ParaObjectUtils.isValidTypeName;
 import static com.erudika.para.core.utils.ParaObjectUtils.setAnnotatedFields;
-import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
-import com.fasterxml.jackson.databind.annotation.JsonSerialize;
+import tools.jackson.databind.annotation.JsonDeserialize;
+import tools.jackson.databind.annotation.JsonSerialize;
 import java.net.URI;
 import java.time.ZonedDateTime;
 import java.util.Arrays;

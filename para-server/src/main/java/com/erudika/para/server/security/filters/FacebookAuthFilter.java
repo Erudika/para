@@ -26,8 +26,7 @@ import com.erudika.para.core.utils.Utils;
 import com.erudika.para.server.security.AuthenticatedUserDetails;
 import com.erudika.para.server.security.SecurityUtils;
 import com.erudika.para.server.security.UserAuthentication;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectReader;
+import tools.jackson.databind.ObjectReader;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -215,7 +214,7 @@ public class FacebookAuthFilter extends AbstractAuthenticationProcessingFilter {
 		return null;
 	}
 
-	static String parseAccessToken(String token, ObjectReader jreader) throws JsonProcessingException {
+	static String parseAccessToken(String token, ObjectReader jreader) {
 		if (StringUtils.isBlank(token)) {
 			return null;
 		}

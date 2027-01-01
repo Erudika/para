@@ -54,19 +54,18 @@ import com.erudika.para.server.utils.HealthUtils;
 import com.erudika.para.server.utils.HttpUtils;
 import com.erudika.para.server.utils.imports.FileBackedRequestWrapper;
 import com.erudika.para.server.utils.imports.ImportDeadline;
-import com.fasterxml.jackson.core.JsonFactory;
-import com.fasterxml.jackson.core.JsonGenerator;
-import com.fasterxml.jackson.core.JsonParser;
-import com.fasterxml.jackson.core.JsonToken;
-import com.fasterxml.jackson.core.StreamReadConstraints;
-import com.fasterxml.jackson.core.exc.StreamConstraintsException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.MapperFeature;
-import com.fasterxml.jackson.databind.ObjectReader;
-import com.fasterxml.jackson.databind.ObjectWriter;
-import com.fasterxml.jackson.databind.SerializationFeature;
-import com.fasterxml.jackson.databind.json.JsonMapper;
-import com.fasterxml.jackson.databind.util.TokenBuffer;
+import tools.jackson.core.JsonParser;
+import tools.jackson.core.JsonToken;
+import tools.jackson.core.StreamReadConstraints;
+import tools.jackson.core.StreamWriteFeature;
+import tools.jackson.core.exc.StreamConstraintsException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.MapperFeature;
+import tools.jackson.databind.ObjectReader;
+import tools.jackson.databind.ObjectWriter;
+import tools.jackson.databind.SerializationFeature;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.util.TokenBuffer;
 import com.nimbusds.jwt.SignedJWT;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -110,6 +109,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 import org.springframework.web.util.UriComponentsBuilder;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.json.JsonFactory;
 
 /**
  * This is the main REST API configuration class which defines all endpoints for all resources and the way API request
@@ -1336,7 +1337,7 @@ public final class Api1 {
 		StreamingResponseBody stream = os -> {
 			ObjectWriter writer = JsonMapper.builder().disable(MapperFeature.USE_ANNOTATIONS).build().writer()
 					.without(SerializationFeature.INDENT_OUTPUT)
-					.without(JsonGenerator.Feature.AUTO_CLOSE_TARGET);
+					.without(StreamWriteFeature.AUTO_CLOSE_TARGET);
 			try (ZipOutputStream zipOut = new ZipOutputStream(os)) {
 				long count = 0;
 				int partNum = 0;
@@ -1351,7 +1352,7 @@ public final class Api1 {
 				} while (!objects.isEmpty());
 				logger.info("Exported {} objects from app '{}'. (pager.count={})",
 						count, app.getId(), pager.getCount());
-			} catch (IOException e) {
+			} catch (JacksonException | IOException e) {
 				logger.error("Failed to export data.", e);
 			}
 		};
@@ -1470,7 +1471,7 @@ public final class Api1 {
 				return getStatusResponse(HttpStatus.CONTENT_TOO_LARGE, "Import exceeds configured limits.");
 			}
 		}
-		if (e instanceof IOException) {
+		if (e instanceof IOException || e instanceof JacksonException) {
 			logger.warn("Rejected malformed import for app '{}'.", app.getId());
 			return getStatusResponse(HttpStatus.BAD_REQUEST, "Invalid import data.");
 		}
@@ -1482,9 +1483,10 @@ public final class Api1 {
 			List<ParaObject> pending, long remainingObjects, long maxObjectBytes, long maxBatchBytes,
 			long[] pendingBudget, ImportDeadline deadline) throws IOException {
 		int count = 0;
-		JsonFactory factory = ParaObjectUtils.getJsonMapper().getFactory().copy();
-		factory.setStreamReadConstraints(StreamReadConstraints.builder().maxNestingDepth(128)
-				.maxStringLength((int) maxObjectBytes).maxNameLength((int) maxObjectBytes).build());
+		JsonFactory factory = ((JsonFactory) ParaObjectUtils.getJsonMapper().tokenStreamFactory()).rebuild()
+				.streamReadConstraints(StreamReadConstraints.builder().maxNestingDepth(128)
+						.maxStringLength((int) maxObjectBytes).maxNameLength((int) maxObjectBytes).build())
+				.build();
 		try (JsonParser parser = factory.createParser(entry)) {
 			if (parser.nextToken() != JsonToken.START_ARRAY) {
 				throw new IOException("Import entry must contain an array.");
@@ -1539,7 +1541,7 @@ public final class Api1 {
 			throw new IOException("Import JSON must use UTF-8.");
 		}
 		int depth = 0;
-		try (TokenBuffer tokens = new TokenBuffer(parser)) {
+		try (TokenBuffer tokens = TokenBuffer.forBuffering(parser, parser.objectReadContext())) {
 			do {
 				deadline.check();
 				JsonToken token = parser.currentToken();
@@ -1563,14 +1565,12 @@ public final class Api1 {
 					parser.nextToken();
 				}
 			} while (depth > 0);
-			try (JsonParser buffered = tokens.asParserOnFirstToken()) {
-				Map<String, Object> object = reader.readValue(buffered);
-				ParaObject converted = ParaObjectUtils.setAnnotatedFields(object);
-				if (converted == null) {
-					throw new IOException("Invalid import object.");
-				}
-				return converted;
+			Map<String, Object> object = reader.readValue(tokens);
+			ParaObject converted = ParaObjectUtils.setAnnotatedFields(object);
+			if (converted == null) {
+				throw new IOException("Invalid import object.");
 			}
+			return converted;
 		}
 	}
 

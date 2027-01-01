@@ -21,7 +21,6 @@ import com.erudika.para.core.utils.Para;
 import com.erudika.para.core.utils.ParaObjectUtils;
 import com.erudika.para.core.utils.Utils;
 import com.erudika.para.server.ParaServer;
-import com.fasterxml.jackson.core.JsonProcessingException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.concurrent.TimeUnit;
@@ -57,7 +56,7 @@ public class ApiDocsController {
 
 	@ResponseBody
 	@GetMapping(path = "/api.json", produces = "text/javascript")
-	public ResponseEntity<String> json(HttpServletRequest req, HttpServletResponse res) throws JsonProcessingException {
+	public ResponseEntity<String> json(HttpServletRequest req, HttpServletResponse res) {
 		if (!Para.getConfig().apiEnabled()) {
 			return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
 		}

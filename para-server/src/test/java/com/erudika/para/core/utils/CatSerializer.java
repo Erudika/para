@@ -17,10 +17,9 @@
  */
 package com.erudika.para.core.utils;
 
-import com.fasterxml.jackson.core.JsonGenerator;
-import com.fasterxml.jackson.databind.SerializerProvider;
-import com.fasterxml.jackson.databind.ser.std.StdSerializer;
-import java.io.IOException;
+import tools.jackson.core.JsonGenerator;
+import tools.jackson.databind.ser.std.StdSerializer;
+import tools.jackson.databind.SerializationContext;
 
 /**
  *
@@ -39,7 +38,7 @@ public class CatSerializer extends StdSerializer<Cat> {
 	}
 
 	@Override
-	public void serialize(Cat value, JsonGenerator gen, SerializerProvider provider) throws IOException {
+	public void serialize(Cat value, JsonGenerator gen, SerializationContext provider) {
 		if (value != null) {
 			gen.writeString(value.getName() + "::" + value.getAge());
 		} else {

@@ -26,8 +26,8 @@ import com.erudika.para.core.utils.Utils;
 import com.erudika.para.server.security.AuthenticatedUserDetails;
 import com.erudika.para.server.security.SecurityUtils;
 import com.erudika.para.server.security.UserAuthentication;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectReader;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectReader;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -497,7 +497,7 @@ public class GenericOAuth2Filter extends AbstractAuthenticationProcessingFilter 
 				JsonNode profileTree = ParaObjectUtils.getJsonMapper().valueToTree(profile);
 				JsonNode nodeAtPath = profileTree.at(emailParam);
 				if (!nodeAtPath.isMissingNode()) {
-					email = nodeAtPath.asText();
+					email = nodeAtPath.asString();
 				}
 			}
 			if (StringUtils.isBlank(email)) {
@@ -521,7 +521,7 @@ public class GenericOAuth2Filter extends AbstractAuthenticationProcessingFilter 
 			JsonNode profileTree = ParaObjectUtils.getJsonMapper().valueToTree(profile);
 			JsonNode nodeAtPath = profileTree.at(pictureParam);
 			if (!nodeAtPath.isMissingNode()) {
-				pic = nodeAtPath.asText();
+				pic = nodeAtPath.asString();
 			}
 		}
 		return pic;
@@ -534,7 +534,7 @@ public class GenericOAuth2Filter extends AbstractAuthenticationProcessingFilter 
 			JsonNode profileTree = ParaObjectUtils.getJsonMapper().valueToTree(profile);
 			JsonNode nodeAtPath = profileTree.at(nameParam);
 			if (!nodeAtPath.isMissingNode()) {
-				name = nodeAtPath.asText();
+				name = nodeAtPath.asString();
 			}
 		}
 		return name;
@@ -547,7 +547,7 @@ public class GenericOAuth2Filter extends AbstractAuthenticationProcessingFilter 
 			JsonNode profileTree = ParaObjectUtils.getJsonMapper().valueToTree(profile);
 			JsonNode nodeAtPath = profileTree.at(gnParam);
 			if (!nodeAtPath.isMissingNode()) {
-				gname = nodeAtPath.asText();
+				gname = nodeAtPath.asString();
 			}
 		}
 		return gname;
@@ -560,7 +560,7 @@ public class GenericOAuth2Filter extends AbstractAuthenticationProcessingFilter 
 			JsonNode profileTree = ParaObjectUtils.getJsonMapper().valueToTree(profile);
 			JsonNode nodeAtPath = profileTree.at(fnParam);
 			if (!nodeAtPath.isMissingNode()) {
-				fname = nodeAtPath.asText();
+				fname = nodeAtPath.asString();
 			}
 		}
 		return fname;

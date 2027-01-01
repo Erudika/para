@@ -10,7 +10,6 @@ import com.erudika.para.core.utils.ParaConfig;
 import com.erudika.para.core.utils.ParaObjectUtils;
 import com.erudika.para.server.security.SecurityUtils;
 import com.erudika.para.server.utils.HealthUtils;
-import com.fasterxml.jackson.core.JsonProcessingException;
 import io.modelcontextprotocol.spec.McpSchema.ReadResourceResult;
 import io.modelcontextprotocol.spec.McpSchema.TextResourceContents;
 import jakarta.validation.constraints.NotBlank;
@@ -32,6 +31,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
+import tools.jackson.core.JacksonException;
 
 /**
  * Shared helper that exposes Para data as MCP-friendly structures.
@@ -242,7 +242,7 @@ public class MCPUtils {
 	static String toJson(Object payload) {
 		try {
 			return ParaObjectUtils.getJsonMapper().writeValueAsString(payload);
-		} catch (JsonProcessingException e) {
+		} catch (JacksonException e) {
 			throw new IllegalStateException("Failed to serialize MCP payload.", e);
 		}
 	}

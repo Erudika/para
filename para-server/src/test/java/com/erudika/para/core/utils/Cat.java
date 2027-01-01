@@ -18,9 +18,9 @@
 package com.erudika.para.core.utils;
 
 import com.erudika.para.core.utils.ParaObjectUtils;
-import com.fasterxml.jackson.core.JsonProcessingException;
 import java.io.Serializable;
 import java.util.Objects;
+import tools.jackson.core.JacksonException;
 
 /**
  *
@@ -86,7 +86,7 @@ public class Cat implements Serializable {
 	public String toString() {
 		try {
 			return ParaObjectUtils.getJsonMapper().writeValueAsString(this);
-		} catch (JsonProcessingException ex) {
+		} catch (JacksonException ex) {
 			return "";
 		}
 	}

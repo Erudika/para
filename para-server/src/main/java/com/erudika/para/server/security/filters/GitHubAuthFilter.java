@@ -26,8 +26,8 @@ import com.erudika.para.core.utils.Utils;
 import com.erudika.para.server.security.AuthenticatedUserDetails;
 import com.erudika.para.server.security.SecurityUtils;
 import com.erudika.para.server.security.UserAuthentication;
-import com.fasterxml.jackson.databind.MappingIterator;
-import com.fasterxml.jackson.databind.ObjectReader;
+import tools.jackson.databind.MappingIterator;
+import tools.jackson.databind.ObjectReader;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -52,6 +52,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.security.authentication.AuthenticationServiceException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.web.authentication.AbstractAuthenticationProcessingFilter;
+import tools.jackson.core.JacksonException;
 
 /**
  * A filter that handles authentication requests to GitHub.
@@ -256,7 +257,7 @@ public class GitHubAuthFilter extends AbstractAuthenticationProcessingFilter {
 				}
 				return null;
 			});
-		} catch (IOException e) {
+		} catch (JacksonException | IOException e) {
 			logger.warn("Failed to fetch user email from GitHub.");
 		}
 		return null;

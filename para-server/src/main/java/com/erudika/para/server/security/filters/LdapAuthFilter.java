@@ -29,7 +29,6 @@ import com.erudika.para.server.security.LDAPAuthentication;
 import com.erudika.para.server.security.LDAPAuthenticationProvider.LdapPerson;
 import com.erudika.para.server.security.SecurityUtils;
 import com.erudika.para.server.security.UserAuthentication;
-import com.fasterxml.jackson.core.JsonProcessingException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.ByteArrayInputStream;
@@ -110,7 +109,7 @@ public class LdapAuthFilter extends AbstractAuthenticationProcessingFilter {
 		return SecurityUtils.checkIfActive(userAuth, true);
 	}
 
-	private UserAuthentication getOrCreateUser(App app, Authentication ldapAuth) throws JsonProcessingException {
+	private UserAuthentication getOrCreateUser(App app, Authentication ldapAuth) {
 		LOG.debug("LDAP response: {}", ldapAuth);
 		if (ldapAuth == null) {
 			return null;
@@ -187,7 +186,7 @@ public class LdapAuthFilter extends AbstractAuthenticationProcessingFilter {
 	}
 
 	private boolean updateUserInfo(User user, String pic, String email, String name, String groups,
-			LdapPerson profile, boolean tokenDelegationEnabled) throws JsonProcessingException {
+			LdapPerson profile, boolean tokenDelegationEnabled) {
 		boolean update = false;
 		if (!Strings.CS.equals(user.getPicture(), pic)) {
 			user.setPicture(pic);
@@ -279,7 +278,7 @@ public class LdapAuthFilter extends AbstractAuthenticationProcessingFilter {
 		return StringUtils.isBlank(val) ? def : val;
 	}
 
-	private String getAccessTokenPayload(LdapPerson profile) throws JsonProcessingException {
+	private String getAccessTokenPayload(LdapPerson profile) {
 		byte[] json = ParaObjectUtils.getJsonWriterNoIdent().writeValueAsBytes(profile);
 		return "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9." + Utils.base64encURL(json) + ".bogus";
 	}

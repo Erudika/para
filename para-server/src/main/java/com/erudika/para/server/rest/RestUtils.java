@@ -36,9 +36,7 @@ import static com.erudika.para.server.security.SecurityUtils.checkImplicitAppPer
 import static com.erudika.para.server.security.SecurityUtils.getAuthenticatedUser;
 import static com.erudika.para.server.security.SecurityUtils.getPrincipalApp;
 import static com.erudika.para.server.security.SecurityUtils.isNotAnApp;
-import com.fasterxml.jackson.core.JsonParseException;
-import com.fasterxml.jackson.databind.JsonMappingException;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import jakarta.servlet.ServletOutputStream;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -65,6 +63,9 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.exc.StreamReadException;
+import tools.jackson.databind.DatabindException;
 
 /**
  * A few helper methods for handling REST requests and responses.
@@ -265,11 +266,11 @@ public final class RestUtils {
 			} else {
 				return getStatusResponse(HttpStatus.BAD_REQUEST, "Missing request body.");
 			}
-		} catch (JsonMappingException e) {
+		} catch (DatabindException e) {
 			return getStatusResponse(HttpStatus.BAD_REQUEST, e.getMessage());
-		} catch (JsonParseException e) {
+		} catch (StreamReadException e) {
 			return getStatusResponse(HttpStatus.BAD_REQUEST, e.getMessage());
-		} catch (IOException e) {
+		} catch (JacksonException | IOException e) {
 			logger.error(null, e);
 			return getStatusResponse(HttpStatus.INTERNAL_SERVER_ERROR, e.toString());
 		}
@@ -984,23 +985,23 @@ public final class RestUtils {
 		if (jsonNode == null || jsonNode.isNull()) {
 			return 4; // null
 		}
-		if (jsonNode.isTextual() || jsonNode.isNumber() || jsonNode.isBoolean()) {
-			return 2 + jsonNode.asText().length(); // two quotes + string
+		if (jsonNode.isString() || jsonNode.isNumber() || jsonNode.isBoolean()) {
+			return 2 + jsonNode.asString().length(); // two quotes + string
 		}
 		if (jsonNode.isArray() || jsonNode.isObject()) {
 			AtomicInteger size = new AtomicInteger(2); // extra chars like quotes & braces
 			if (jsonNode.isObject()) {
-				jsonNode.fieldNames().forEachRemaining(
+				jsonNode.propertyNames().iterator().forEachRemaining(
 						field -> size.getAndAdd(12 + field.length()));
 			}
 			if (!jsonNode.isEmpty()) {
 				size.getAndAdd(jsonNode.size() - 1); // commas
-				jsonNode.elements().forEachRemaining(
+				jsonNode.values().iterator().forEachRemaining(
 						element -> size.getAndAdd(calculateObjectSize(element)));
 			}
 			return size.get();
 		}
-		return jsonNode.asText().length();
+		return jsonNode.asString().length();
 	}
 
 	/////////////////////////////////////////////

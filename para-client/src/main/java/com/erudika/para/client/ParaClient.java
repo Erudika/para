@@ -34,8 +34,7 @@ import com.erudika.para.core.utils.ParaObjectUtils;
 import com.erudika.para.core.utils.Utils;
 import com.erudika.para.core.validation.Constraint;
 import com.fasterxml.jackson.annotation.JsonInclude;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import java.io.Closeable;
 import java.io.IOException;
 import java.io.InputStream;
@@ -91,6 +90,7 @@ import org.apache.hc.core5.http.protocol.HttpContext;
 import org.apache.hc.core5.io.CloseMode;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import tools.jackson.core.JacksonException;
 
 /**
  * The Java REST client for communicating with a Para API server.
@@ -142,8 +142,10 @@ public final class ParaClient implements Closeable {
 			logger.warn("Secret key appears to be invalid. Make sure you call 'signIn()' first.");
 		}
 		this.throwExceptionOnHTTPError = false;
-		mapper = ParaObjectUtils.getJsonMapper();
-		mapper.setDefaultPropertyInclusion(JsonInclude.Include.USE_DEFAULTS);
+		mapper = ParaObjectUtils.getJsonMapper().rebuild()
+				.changeDefaultPropertyInclusion(incl -> incl.withContentInclusion(JsonInclude.Include.USE_DEFAULTS)
+						.withValueInclusion(JsonInclude.Include.USE_DEFAULTS))
+				.build();
 
 		SSLFactory sslFactory = null;
 		if (!StringUtils.isBlank(truststorePath)) {
@@ -890,7 +892,7 @@ public final class ParaClient implements Closeable {
 		if (entity != null) {
 			try {
 				return ParaObjectUtils.getJsonWriterNoIdent().writeValueAsBytes(entity);
-			} catch (JsonProcessingException ex) {
+			} catch (JacksonException ex) {
 				logger.error(null, ex);
 			}
 		}

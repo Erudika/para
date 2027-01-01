@@ -26,7 +26,6 @@ import com.erudika.para.core.utils.Utils;
 import com.erudika.para.server.security.AuthenticatedUserDetails;
 import com.erudika.para.server.security.SecurityUtils;
 import com.erudika.para.server.security.UserAuthentication;
-import com.fasterxml.jackson.core.JsonProcessingException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.ByteArrayInputStream;
@@ -234,7 +233,7 @@ public class SAMLAuthFilter extends AbstractAuthenticationProcessingFilter {
 	}
 
 	private boolean updateUserInfo(User user, String pic, String email, String name,
-			Saml2ResponseAssertion samlAttributes, boolean tokenDelegationEnabled) throws JsonProcessingException {
+			Saml2ResponseAssertion samlAttributes, boolean tokenDelegationEnabled) {
 		String picture = getPicture(pic);
 		boolean update = false;
 		if (!Strings.CS.equals(user.getPicture(), picture)) {
@@ -296,7 +295,7 @@ public class SAMLAuthFilter extends AbstractAuthenticationProcessingFilter {
 		return data;
 	}
 
-	private String getAccessTokenPayload(Saml2ResponseAssertion profile) throws JsonProcessingException {
+	private String getAccessTokenPayload(Saml2ResponseAssertion profile) {
 		byte[] json = ParaObjectUtils.getJsonWriterNoIdent().writeValueAsBytes(profile.getAttributes());
 		return "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9." + Utils.base64encURL(json) + ".bogus";
 	}
