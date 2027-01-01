@@ -81,7 +81,7 @@ class ImportHttpSecurityTest {
 	void oversizedArchiveIsRejectedAndStagingIsCleaned() throws Exception {
 		System.setProperty("para.import_max_compressed_bytes", "10");
 		try {
-			mvc.perform(signedPut(zip("[]"))).andExpect(status().isPayloadTooLarge());
+			mvc.perform(signedPut(zip("[]"))).andExpect(status().isContentTooLarge());
 			assertManagedStagingEmpty();
 		} finally {
 			System.clearProperty("para.import_max_compressed_bytes");

@@ -130,10 +130,77 @@ class RestAuthFilterSecurityTest {
 		assertTrue(called[0]);
 	}
 
+	@Test
+	void guestCannotReachSearchThroughPermissionsPrefix() throws Exception {
+		MockHttpServletRequest request = guestRequest("GET", "/v1/_permissions/search/ids");
+		MockHttpServletResponse response = new MockHttpServletResponse();
+		boolean[] called = {false};
+
+		new RestAuthFilter().doFilter(request, response, (req, res) -> called[0] = true);
+
+		assertEquals(403, response.getStatus());
+		assertFalse(called[0]);
+	}
+
+	@Test
+	void userCannotReachSearchThroughPermissionsPrefix() throws Exception {
+		MockHttpServletRequest request = request("GET", "/v1/_permissions/search/ids");
+		MockHttpServletResponse response = new MockHttpServletResponse();
+		boolean[] called = {false};
+
+		new RestAuthFilter().doFilter(request, response, (req, res) -> called[0] = true);
+
+		assertEquals(403, response.getStatus());
+		assertFalse(called[0]);
+	}
+
+	@Test
+	void guestCannotReachLinksThroughPermissionsPrefix() throws Exception {
+		assertGuestDenied("/v1/_permissions/verify_marker/links/posts");
+		assertGuestDenied("/v1/_permissions/verify_marker/links/GET");
+		assertGuestDenied("/v1/_permissions/verify_marker/%6Cinks/posts");
+		assertGuestDenied("/v1/_permissions/verify_marker/links;param/posts");
+	}
+
+	@Test
+	void guestPermissionChecksStillReachTheApplication() throws Exception {
+		assertGuestAllowed("/v1/_permissions/bob%40example.test/dGVzdA/GET");
+		assertGuestAllowed("/v1/_permissions/bob%40example.test");
+	}
+
+	private void assertGuestDenied(String path) throws Exception {
+		MockHttpServletRequest request = guestRequest("GET", path);
+		MockHttpServletResponse response = new MockHttpServletResponse();
+		boolean[] called = {false};
+
+		new RestAuthFilter().doFilter(request, response, (req, res) -> called[0] = true);
+
+		assertEquals(403, response.getStatus());
+		assertFalse(called[0]);
+	}
+
+	private void assertGuestAllowed(String path) throws Exception {
+		MockHttpServletRequest request = guestRequest("GET", path);
+		MockHttpServletResponse response = new MockHttpServletResponse();
+		boolean[] called = {false};
+
+		new RestAuthFilter().doFilter(request, response, (req, res) -> called[0] = true);
+
+		assertTrue(called[0]);
+	}
+
 	private MockHttpServletRequest request(String method, String path) {
 		MockHttpServletRequest request = new MockHttpServletRequest(method, path);
 		request.setServletPath(path);
 		request.addHeader("Authorization", "Bearer test-token");
+		return request;
+	}
+
+	private MockHttpServletRequest guestRequest(String method, String path) {
+		SecurityContextHolder.clearContext();
+		MockHttpServletRequest request = new MockHttpServletRequest(method, path);
+		request.setServletPath(path);
+		request.addHeader("Authorization", "Anonymous " + App.id(app.getAppIdentifier()));
 		return request;
 	}
 }

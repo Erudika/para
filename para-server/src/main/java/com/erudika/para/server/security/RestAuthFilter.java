@@ -34,8 +34,11 @@ import jakarta.servlet.ServletResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.util.Base64;
 import java.util.Date;
 import java.util.concurrent.Semaphore;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -53,6 +56,8 @@ public class RestAuthFilter extends GenericFilterBean implements InitializingBea
 
 	private static final Logger LOG = LoggerFactory.getLogger(SecurityUtils.class);
 	private static final Semaphore IMPORT_CAPACITY = new Semaphore(1);
+	private static final Pattern PERMISSION_CHECK_PATH = Pattern.compile(
+			"^_permissions/[^/;]+(?:/([A-Za-z0-9_-]+)/(?i:GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS|TRACE))?$");
 	private final boolean apiSecurityEnabled;
 
 	/**
@@ -289,12 +294,32 @@ public class RestAuthFilter extends GenericFilterBean implements InitializingBea
 		if (!Utils.isValidUrlEncoding(resourcePath)) {
 			return false;
 		}
-		if (resourcePath.matches("^_permissions/.+") && HttpMethod.GET.matches(request.getMethod())) {
+		if (isPermissionCheck(resourcePath, request.getMethod())) {
 			return true; // allow permission checks, i.e. pc.isAllowed(), to go through
 		}
 		// we allow empty user ids - this means that the request is unauthenticated
 		String subjectid = (user == null) ? "" : user.getId();
 		return parentApp.isAllowedTo(subjectid, resourcePath, request.getMethod());
+	}
+
+	private boolean isPermissionCheck(String resourcePath, String method) {
+		if (!HttpMethod.GET.matches(method)) {
+			return false;
+		}
+		Matcher matcher = PERMISSION_CHECK_PATH.matcher(resourcePath);
+		if (!matcher.matches()) {
+			return false;
+		}
+		String encodedType = matcher.group(1);
+		if (encodedType == null) {
+			return true;
+		}
+		try {
+			Base64.getUrlDecoder().decode(encodedType);
+			return true;
+		} catch (IllegalArgumentException ex) {
+			return false;
+		}
 	}
 
 	private Object[] doAppChecks(App app, HttpServletRequest request) {
