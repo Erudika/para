@@ -221,6 +221,10 @@ public final class Api1 {
 		if (app == null) {
 			return getStatusResponse(HttpStatus.NOT_FOUND, "App not found.");
 		}
+		ResponseEntity<?> invalidType = validateTypeName(type);
+		if (invalidType != null) {
+			return invalidType;
+		}
 		String resolvedType = resolveType(app, type);
 		return respondToClient(req, () -> getCreateResponse(app, resolvedType, req.getInputStream()));
 	}
@@ -246,6 +250,10 @@ public final class Api1 {
 	public ResponseEntity<?> readHandler(App app, String type, String id) {
 		if (app == null) {
 			return getStatusResponse(HttpStatus.NOT_FOUND, "App not found.");
+		}
+		ResponseEntity<?> invalidType = validateTypeName(type);
+		if (invalidType != null) {
+			return invalidType;
 		}
 		if (app.getId().equals(id)) {
 			return getReadResponse(app, app);
@@ -282,6 +290,10 @@ public final class Api1 {
 		if (app == null) {
 			return getStatusResponse(HttpStatus.NOT_FOUND, "App not found.");
 		}
+		ResponseEntity<?> invalidType = validateTypeName(type);
+		if (invalidType != null) {
+			return invalidType;
+		}
 		ParaObject obj = ParaObjectUtils.toObject(app, type);
 		obj.setId(id);
 		String resolvedType = resolveType(app, type);
@@ -317,6 +329,10 @@ public final class Api1 {
 		if (app == null) {
 			return getStatusResponse(HttpStatus.NOT_FOUND, "App not found.");
 		}
+		ResponseEntity<?> invalidType = validateTypeName(type);
+		if (invalidType != null) {
+			return invalidType;
+		}
 		String resolvedType = resolveType(app, type);
 		return respondToClient(req, () -> getOverwriteResponse(app, id, resolvedType, req.getInputStream()));
 	}
@@ -344,6 +360,10 @@ public final class Api1 {
 	public ResponseEntity<?> deleteHandler(App app, String type, String id, HttpServletRequest req) {
 		if (app == null) {
 			return getStatusResponse(HttpStatus.NOT_FOUND, "App not found.");
+		}
+		ResponseEntity<?> invalidType = validateTypeName(type);
+		if (invalidType != null) {
+			return invalidType;
 		}
 		ParaObject obj = loadObject(app, type, id);
 		return respondToClient(req, () -> getDeleteResponse(app, obj));
@@ -682,6 +702,12 @@ public final class Api1 {
 		if (app == null) {
 			return getStatusResponse(HttpStatus.NOT_FOUND, "App not found.");
 		}
+		if (StringUtils.isNotBlank(type)) {
+			ResponseEntity<?> invalidType = validateTypeName(type);
+			if (invalidType != null) {
+				return invalidType;
+			}
+		}
 		if (!StringUtils.isBlank(query) && !getSearch().isValidQueryString(query)) {
 			return getStatusResponse(HttpStatus.BAD_REQUEST, "Invalid query string syntax q=" + query
 					+ " in request " + req.getMethod() + " " + req.getRequestURI());
@@ -881,6 +907,10 @@ public final class Api1 {
 	public ResponseEntity<?> getConstraintsHandler(App app, String type) {
 		if (app != null) {
 			if (type != null) {
+				ResponseEntity<?> invalidType = validateTypeName(type);
+				if (invalidType != null) {
+					return invalidType;
+				}
 				return ResponseEntity.ok(app.getAllValidationConstraints(type));
 			}
 			return ResponseEntity.ok(app.getAllValidationConstraints());
@@ -917,6 +947,10 @@ public final class Api1 {
 	public ResponseEntity<?> addConstraintHandler(App app, String type, String field, String cname, HttpServletRequest req)
 			throws IOException {
 		if (app != null) {
+			ResponseEntity<?> invalidType = validateTypeName(type);
+			if (invalidType != null) {
+				return invalidType;
+			}
 			ResponseEntity<?> payloadRes = getEntity(req.getInputStream(), Map.class);
 			if (payloadRes.getStatusCode().is2xxSuccessful()) {
 				Map<String, Object> payload = (Map<String, Object>) payloadRes.getBody();
@@ -952,6 +986,10 @@ public final class Api1 {
 	 */
 	public ResponseEntity<?> removeConstraintHandler(App app, String type, String field, String cname) {
 		if (app != null) {
+			ResponseEntity<?> invalidType = validateTypeName(type);
+			if (invalidType != null) {
+				return invalidType;
+			}
 			if (app.removeValidationConstraint(type, field, cname)) {
 				app.update();
 			}
@@ -1831,6 +1869,10 @@ public final class Api1 {
 		if (app == null) {
 			return getStatusResponse(HttpStatus.BAD_REQUEST);
 		}
+		ResponseEntity<?> invalidType = validateLinkTypes(type, type2);
+		if (invalidType != null) {
+			return invalidType;
+		}
 		ParaObject pobj = loadObject(app, type, id);
 		if (pobj == null || !SecurityUtils.checkImplicitAppPermissions(app, pobj) ||
 				!SecurityUtils.checkIfUserCanModifyObject(app, pobj)) {
@@ -1845,6 +1887,10 @@ public final class Api1 {
 		if (app == null) {
 			return getStatusResponse(HttpStatus.BAD_REQUEST);
 		}
+		ResponseEntity<?> invalidType = validateLinkTypes(type, null);
+		if (invalidType != null) {
+			return invalidType;
+		}
 		ParaObject pobj = loadObject(app, type, id);
 		if (pobj == null || !SecurityUtils.checkImplicitAppPermissions(app, pobj) ||
 				!SecurityUtils.checkIfUserCanModifyObject(app, pobj)) {
@@ -1857,6 +1903,10 @@ public final class Api1 {
 		App app = getPrincipalApp();
 		if (app == null) {
 			return getStatusResponse(HttpStatus.BAD_REQUEST);
+		}
+		ResponseEntity<?> invalidType = validateLinkTypes(type, type2);
+		if (invalidType != null) {
+			return invalidType;
 		}
 		ParaObject pobj = loadObject(app, type, id);
 		if (pobj == null || !SecurityUtils.checkImplicitAppPermissions(app, pobj) ||
@@ -1879,6 +1929,24 @@ public final class Api1 {
 			return ResponseEntity.ok(Para.newApp(appid, name, creatorid, useSharedIndex, useSharedTable));
 		}
 		return getStatusResponse(HttpStatus.FORBIDDEN, "Only root app can create and initialize other apps.");
+	}
+
+	private ResponseEntity<?> validateTypeName(String type) {
+		if (ParaObjectUtils.isValidTypeName(type)) {
+			return null;
+		}
+		return getStatusResponse(HttpStatus.BAD_REQUEST, "Invalid type name: " + type);
+	}
+
+	private ResponseEntity<?> validateLinkTypes(String type, String type2) {
+		ResponseEntity<?> invalidType = validateTypeName(type);
+		if (invalidType != null) {
+			return invalidType;
+		}
+		if (StringUtils.isNotBlank(type2)) {
+			return validateTypeName(type2);
+		}
+		return null;
 	}
 
 	private String resolveType(App app, String typeParam) {

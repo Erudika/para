@@ -167,6 +167,13 @@ public final class RestUtils {
 		}
 	}
 
+	private static ResponseEntity<?> validateDeclaredType(String type) {
+		if (StringUtils.isNotBlank(type) && !ParaObjectUtils.isValidTypeName(type)) {
+			return getStatusResponse(HttpStatus.BAD_REQUEST, "Invalid type name: " + type);
+		}
+		return null;
+	}
+
 	/**
 	 * Reads an object from a given resource path.
 	 * Assumes that the "id" is located after the first slash "/" like this: {type}/{id}/...
@@ -338,10 +345,18 @@ public final class RestUtils {
 		try (Metrics.Context context = Metrics.time(app == null ? null : app.getAppid(),
 				RestUtils.class, "crud", "create")) {
 			ParaObject content;
+			ResponseEntity<?> invalidType = validateDeclaredType(type);
+			if (invalidType != null) {
+				return invalidType;
+			}
 			ResponseEntity<?> entityRes = getEntity(is, Map.class);
 			if (entityRes.getStatusCode().is2xxSuccessful()) {
 				Map<String, Object> newContent = (Map<String, Object>) entityRes.getBody();
 				String declaredType = (String) newContent.get(Config._TYPE);
+				invalidType = validateDeclaredType(declaredType);
+				if (invalidType != null) {
+					return invalidType;
+				}
 				if (!StringUtils.isBlank(type) && (StringUtils.isBlank(declaredType) || !type.startsWith(declaredType))) {
 					newContent.put(Config._TYPE, type);
 				}
@@ -385,9 +400,17 @@ public final class RestUtils {
 		try (Metrics.Context context = Metrics.time(app == null ? null : app.getAppid(),
 				RestUtils.class, "crud", "overwrite")) {
 			ParaObject content;
+			ResponseEntity<?> invalidType = validateDeclaredType(type);
+			if (invalidType != null) {
+				return invalidType;
+			}
 			ResponseEntity<?> entityRes = getEntity(is, Map.class);
 			if (entityRes.getStatusCode().is2xxSuccessful()) {
 				Map<String, Object> newContent = (Map<String, Object>) entityRes.getBody();
+				invalidType = validateDeclaredType((String) newContent.get(Config._TYPE));
+				if (invalidType != null) {
+					return invalidType;
+				}
 				if (!StringUtils.isBlank(type)) {
 					newContent.put(Config._TYPE, type);
 				}
@@ -529,6 +552,10 @@ public final class RestUtils {
 					for (Map<String, Object> object : items) {
 						// can't create multiple apps in batch
 						String type = (String) object.get(Config._TYPE);
+						ResponseEntity<?> invalidType = validateDeclaredType(type);
+						if (invalidType != null) {
+							return invalidType;
+						}
 						if (isNotAnApp(type)) {
 							ParaObject pobj = ParaObjectUtils.setAnnotatedFields(object);
 							if (pobj != null && isValidObject(app, pobj)) {

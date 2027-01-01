@@ -203,6 +203,9 @@ public class MCPTools {
 			if (!Para.getSearch().isValidQueryString(query)) {
 				throw new MCPException(MCPException.ErrorType.INVALID_INPUT, "Invalid query string syntax: " + query);
 			}
+			if (StringUtils.isNotBlank(type) && !ParaObjectUtils.isValidTypeName(type)) {
+				throw new MCPException(MCPException.ErrorType.INVALID_INPUT, "Invalid type name: " + type);
+			}
 			Pager pager = new Pager();
 			if (limit != null) {
 				pager.setLimit(Math.min(Math.max(limit, 1), 1000)); // Clamp between 1 and 1000
@@ -469,6 +472,9 @@ public class MCPTools {
 
 			if (StringUtils.isBlank(type) || StringUtils.isBlank(name)) {
 				throw new MCPException(MCPException.ErrorType.INVALID_INPUT, "Object type and name are required");
+			}
+			if (!ParaObjectUtils.isValidTypeName(type)) {
+				throw new MCPException(MCPException.ErrorType.INVALID_INPUT, "Invalid type name: " + type);
 			}
 			// Step 1: Create object instance
 			ParaObject obj = ParaObjectUtils.toObject(app, type);

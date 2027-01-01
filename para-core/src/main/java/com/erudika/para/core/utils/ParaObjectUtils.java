@@ -45,8 +45,10 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.apache.commons.beanutils.BeanUtils;
 import org.apache.commons.beanutils.PropertyUtils;
@@ -69,6 +71,8 @@ public final class ParaObjectUtils {
 	private static final Map<String, Class<? extends ParaObject>> CORE_CLASSES = new DualHashBidiMap();
 	private static final Map<String, Class<? extends ParaObject>> CORE_PARA_CLASSES = new DualHashBidiMap();
 	private static final ObjectMapper JSON_MAPPER = new ObjectMapper();
+	private static final Set<String> RESERVED_TYPE_NAMES = Set.of("search", "utils", "para");
+	private static final Pattern VALID_TYPE_NAME = Pattern.compile("^[A-Za-z0-9][A-Za-z0-9._-]*$");
 
 	static {
 		JSON_MAPPER.disable(SerializationFeature.FAIL_ON_EMPTY_BEANS);
@@ -163,6 +167,19 @@ public final class ParaObjectUtils {
 			map.putAll(app.getDatatypes());
 		}
 		return map;
+	}
+
+	/**
+	 * Checks whether a type name is valid for use in API routes and request payloads.
+	 * Valid names start with a letter or digit, contain only letters, digits, dots, underscores or hyphens,
+	 * and are not reserved API keywords.
+	 *
+	 * @param type a type name
+	 * @return true if the type name is valid
+	 */
+	public static boolean isValidTypeName(String type) {
+		return type != null && VALID_TYPE_NAME.matcher(type).matches()
+				&& !RESERVED_TYPE_NAMES.contains(type.toLowerCase(Locale.ROOT));
 	}
 
 	/**

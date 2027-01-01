@@ -25,6 +25,7 @@ import com.erudika.para.core.utils.Para;
 import static com.erudika.para.core.utils.ParaObjectUtils.getAnnotatedFields;
 import static com.erudika.para.core.utils.ParaObjectUtils.getAppidFromAuthHeader;
 import static com.erudika.para.core.utils.ParaObjectUtils.getCoreTypes;
+import static com.erudika.para.core.utils.ParaObjectUtils.isValidTypeName;
 import static com.erudika.para.core.utils.ParaObjectUtils.setAnnotatedFields;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import com.fasterxml.jackson.databind.annotation.JsonSerialize;
@@ -124,6 +125,31 @@ public class ParaObjectUtilsTest {
 
 	@Test
 	public void testGetAllTypes() {
+	}
+
+	@Test
+	public void testIsValidTypeName() {
+		assertFalse(isValidTypeName(null));
+		assertFalse(isValidTypeName(""));
+		assertFalse(isValidTypeName("   "));
+		assertTrue(isValidTypeName("tag"));
+		assertTrue(isValidTypeName("tags"));
+		assertTrue(isValidTypeName("Sysprop"));
+		assertTrue(isValidTypeName("my_type"));
+		assertTrue(isValidTypeName("my-type"));
+		assertTrue(isValidTypeName("v1.2"));
+		assertTrue(isValidTypeName("custom123"));
+		assertFalse(isValidTypeName("_permissions"));
+		assertFalse(isValidTypeName("__x"));
+		assertFalse(isValidTypeName("search"));
+		assertFalse(isValidTypeName("SEARCH"));
+		assertFalse(isValidTypeName("utils"));
+		assertFalse(isValidTypeName("para"));
+		assertFalse(isValidTypeName("a/b"));
+		assertFalse(isValidTypeName("a#b"));
+		assertFalse(isValidTypeName("a b"));
+		assertFalse(isValidTypeName(".hidden"));
+		assertFalse(isValidTypeName(".."));
 	}
 
 	@Test
