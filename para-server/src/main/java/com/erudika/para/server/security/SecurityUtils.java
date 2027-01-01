@@ -44,6 +44,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.text.ParseException;
 import java.util.Arrays;
 import java.util.Collections;
@@ -632,5 +634,79 @@ public final class SecurityUtils {
 			return hostUrlParam;
 		}
 		return null;
+	}
+
+	static String resolveSignInRedirect(String configuredTarget, App app, HttpServletRequest request) {
+		if (StringUtils.isBlank(configuredTarget)) {
+			return configuredTarget;
+		}
+		Set<String> aliases = getHostUrlAliasesForReturn(app);
+		URI requested = parseUri(getHostUrlFromQueryStringOrStateParam(aliases, request));
+		if (!isHttpOrigin(requested)) {
+			return configuredTarget;
+		}
+		URI target = parseUri(configuredTarget);
+		if (!isHttpUrl(target) && !isLocalReturnPath(configuredTarget)) {
+			return configuredTarget;
+		}
+		// A request for the configured origin needs no rewrite. Only a configured alias can change it.
+		if (isHttpUrl(target) && sameOrigin(target, requested)) {
+			return configuredTarget;
+		}
+		for (String alias : aliases) {
+			URI approved = parseUri(alias);
+			if (isHttpOrigin(approved) && sameOrigin(approved, requested)) {
+				String query = target.getRawQuery();
+				String fragment = target.getRawFragment();
+				return approved.getScheme() + "://" + approved.getRawAuthority() + target.getRawPath()
+						+ (query == null ? "" : "?" + query) + (fragment == null ? "" : "#" + fragment);
+			}
+		}
+		return configuredTarget;
+	}
+
+	static boolean isLocalReturnPath(String target) {
+		if (target == null || !target.startsWith("/") || target.startsWith("//")) {
+			return false;
+		}
+		URI uri = parseUri(target);
+		if (uri == null || uri.getRawAuthority() != null) {
+			return false;
+		}
+		String path = uri.getPath();
+		return !path.startsWith("//") && path.indexOf('\\') < 0 && path.chars().noneMatch(Character::isISOControl);
+	}
+
+	private static URI parseUri(String value) {
+		if (value != null) {
+			try {
+				return new URI(value);
+			} catch (URISyntaxException ignored) {
+				// A malformed redirect override must never affect the configured destination.
+			}
+		}
+		return null;
+	}
+
+	private static boolean isHttpOrigin(URI uri) {
+		return isHttpUrl(uri) && (uri.getRawPath().isEmpty() || "/".equals(uri.getRawPath()))
+				&& uri.getRawQuery() == null && uri.getRawFragment() == null;
+	}
+
+	private static boolean isHttpUrl(URI uri) {
+		return uri != null && ("https".equalsIgnoreCase(uri.getScheme()) || "http".equalsIgnoreCase(uri.getScheme()))
+				&& uri.getHost() != null && uri.getRawUserInfo() == null && uri.getPort() <= 65535;
+	}
+
+	private static boolean sameOrigin(URI a, URI b) {
+		return a.getScheme().equalsIgnoreCase(b.getScheme()) && a.getHost().equalsIgnoreCase(b.getHost())
+				&& effectivePort(a) == effectivePort(b);
+	}
+
+	private static int effectivePort(URI uri) {
+		if (uri.getPort() >= 0) {
+			return uri.getPort();
+		}
+		return "https".equalsIgnoreCase(uri.getScheme()) ? 443 : 80;
 	}
 }

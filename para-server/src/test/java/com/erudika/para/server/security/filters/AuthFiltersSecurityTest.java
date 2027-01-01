@@ -28,6 +28,9 @@ import com.erudika.para.core.utils.Pager;
 import com.erudika.para.core.utils.ParaObjectUtils;
 import com.erudika.para.core.utils.Utils;
 import com.erudika.para.server.security.AuthenticatedUserDetails;
+import com.erudika.para.server.security.SimpleAuthenticationFailureHandler;
+import com.erudika.para.server.security.SimpleAuthenticationSuccessHandler;
+import com.erudika.para.server.security.UserAuthentication;
 import tools.jackson.databind.ObjectReader;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
@@ -62,6 +65,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.core.Authentication;
 
 class AuthFiltersSecurityTest {
@@ -90,6 +94,13 @@ class AuthFiltersSecurityTest {
 	private App newApp() {
 		App app = new App("sec-" + Utils.getNewId());
 		app.setSecret("0123456789abcdef0123456789abcdef");
+		return app;
+	}
+
+	private App registerAppWithSettings(Map<String, String> settings) {
+		App app = newApp();
+		settings.forEach(app::addSetting);
+		assertNotNull(dao.create(app));
 		return app;
 	}
 
@@ -267,10 +278,7 @@ class AuthFiltersSecurityTest {
 
 	@Test
 	void testPasswordlessInvalidRedirectUsesGenericBadRequest() throws Exception {
-		App app = newApp();
-		app.addSetting("returnto", "/relative");
-		assertNotNull(dao.create(app));
-
+		App app = registerAppWithSettings(Map.of("returnto", "/relative"));
 		MockHttpServletRequest request = new MockHttpServletRequest();
 		request.setServletPath("/passwordless_auth");
 		request.setParameter(Config._APPID, app.getAppIdentifier());
@@ -279,6 +287,41 @@ class AuthFiltersSecurityTest {
 
 		assertEquals(400, response.getStatus());
 		assertEquals("", response.getContentAsString());
+	}
+
+	@Test
+	void testSignInSuccessKeepsConfiguredTargetWhenAliasOriginDoesNotMatch() throws Exception {
+		String configuredTarget = "https://app.example/done?view=welcome";
+		App app = registerAppWithSettings(Map.of("signin_success", configuredTarget,
+				"security.hosturl_aliases", "https://preview.example:8443"));
+		var request = new MockHttpServletRequest();
+		request.setParameter(Config._APPID, app.getAppIdentifier());
+		var auth = new UserAuthentication(new AuthenticatedUserDetails(new User()));
+		var handler = new SimpleAuthenticationSuccessHandler();
+		for (String unapproved : Arrays.asList("https://preview.example", "http://preview.example:8443",
+				"https://preview.example:8443/settings")) {
+			request.setParameter("host_url", unapproved);
+			var response = new MockHttpServletResponse();
+			handler.onAuthenticationSuccess(request, response, auth);
+			assertEquals(configuredTarget, response.getRedirectedUrl());
+		}
+		request.setParameter("host_url", "https://PREVIEW.example:8443");
+		var response = new MockHttpServletResponse();
+		handler.onAuthenticationSuccess(request, response, auth);
+		assertEquals("https://preview.example:8443/done?view=welcome", response.getRedirectedUrl());
+	}
+
+	@Test
+	void testSignInFailureUsesTheConfiguredAliasOriginFromState() throws Exception {
+		App app = registerAppWithSettings(Map.of("signin_failure", "https://app.example/done?view=retry#form",
+				"security.hosturl_aliases", "https://app.example, https://preview.example:8443/"));
+		var request = new MockHttpServletRequest();
+		request.setParameter("state", app.getAppIdentifier() + "|1");
+		var response = new MockHttpServletResponse();
+		new SimpleAuthenticationFailureHandler().onAuthenticationFailure(request, response,
+				new BadCredentialsException("Sign-in failed"));
+
+		assertEquals("https://preview.example:8443/done?view=retry#form", response.getRedirectedUrl());
 	}
 
 	@Test

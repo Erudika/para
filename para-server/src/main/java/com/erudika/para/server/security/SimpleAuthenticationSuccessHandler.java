@@ -20,7 +20,6 @@ package com.erudika.para.server.security;
 import com.erudika.para.core.App;
 import com.erudika.para.core.User;
 import com.erudika.para.core.utils.Para;
-import com.erudika.para.core.utils.Utils;
 import com.erudika.para.server.rest.RestUtils;
 import com.erudika.para.server.utils.HttpUtils;
 import com.nimbusds.jwt.SignedJWT;
@@ -28,15 +27,14 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
-import java.util.Set;
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.web.DefaultRedirectStrategy;
 import org.springframework.security.web.RedirectStrategy;
 import org.springframework.security.web.authentication.SimpleUrlAuthenticationSuccessHandler;
-import org.springframework.web.util.UriComponents;
-import org.springframework.web.util.UriComponentsBuilder;
 
 /**
  * Simple handler for successful authentication requests.
@@ -65,20 +63,10 @@ public class SimpleAuthenticationSuccessHandler extends SimpleUrlAuthenticationS
 			App app = Para.getDAO().read(App.id(appid));
 			if (app != null) {
 				String customURI = (String) app.getSetting("signin_success");
-				Set<String> hostUrlAliases = SecurityUtils.getHostUrlAliasesForReturn(app);
-				String hostUrlParam = SecurityUtils.getHostUrlFromQueryStringOrStateParam(hostUrlAliases, request);
 				if (app.isRootApp() && StringUtils.isBlank(customURI)) {
 					customURI = Para.getConfig().signinSuccessPath();
 				}
-				if (!StringUtils.isBlank(hostUrlParam)) {
-					if (hostUrlAliases.contains(hostUrlParam) || Strings.CS.startsWith(customURI, hostUrlParam)) {
-						UriComponents hostUrl = UriComponentsBuilder.fromUriString(hostUrlParam).build();
-						customURI = UriComponentsBuilder.fromUriString(customURI).host(hostUrl.getHost()).toUriString();
-					} else {
-						UriComponents customHost = UriComponentsBuilder.fromUriString(customURI).build();
-						customURI = customHost.getScheme() + "://" + customHost.getHost();
-					}
-				}
+				customURI = SecurityUtils.resolveSignInRedirect(customURI, app, request);
 				if (Strings.CS.contains(customURI, "jwt=?")) {
 					SignedJWT newJWT = SecurityUtils.generateJWToken(u, app);
 					customURI = customURI.replace("jwt=?", "jwt=" + newJWT.serialize());
@@ -105,14 +93,20 @@ public class SimpleAuthenticationSuccessHandler extends SimpleUrlAuthenticationS
 
 	@Override
 	protected String determineTargetUrl(HttpServletRequest request, HttpServletResponse response) {
-		String cookie = HttpUtils.getStateParam(Para.getConfig().returnToCookieName(), request);
+		String cookieName = Para.getConfig().returnToCookieName();
+		String cookie = HttpUtils.getStateParam(cookieName, request);
+		String target = null;
 		if (cookie != null) {
-			cookie = Utils.base64dec(cookie);
-			HttpUtils.removeStateParam(Para.getConfig().returnToCookieName(), request, response);
-			return cookie;
-		} else {
-			return super.determineTargetUrl(request, response);
+			HttpUtils.removeStateParam(cookieName, request, response);
+			try {
+				target = new String(Base64.getDecoder().decode(cookie), StandardCharsets.UTF_8);
+			} catch (IllegalArgumentException e) {
+				return getDefaultTargetUrl();
+			}
+		} else if (getTargetUrlParameter() != null) {
+			target = request.getParameter(getTargetUrlParameter());
 		}
+		return !isAlwaysUseDefaultTargetUrl() && SecurityUtils.isLocalReturnPath(target) ? target : getDefaultTargetUrl();
 	}
 
 	/**

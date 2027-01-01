@@ -24,15 +24,12 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
-import java.util.Set;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.web.DefaultRedirectStrategy;
 import org.springframework.security.web.RedirectStrategy;
 import org.springframework.security.web.authentication.SimpleUrlAuthenticationFailureHandler;
-import org.springframework.web.util.UriComponents;
-import org.springframework.web.util.UriComponentsBuilder;
 
 /**
  * Simple handler for successful authentication requests.
@@ -59,20 +56,10 @@ public class SimpleAuthenticationFailureHandler extends SimpleUrlAuthenticationF
 			App app = Para.getDAO().read(App.id(appid));
 			if (app != null) {
 				String customURI = (String) app.getSetting("signin_failure");
-				Set<String> hostUrlAliases = SecurityUtils.getHostUrlAliasesForReturn(app);
-				String hostUrlParam = SecurityUtils.getHostUrlFromQueryStringOrStateParam(hostUrlAliases, request);
 				if (app.isRootApp() && StringUtils.isBlank(customURI)) {
 					customURI = Para.getConfig().signinFailurePath();
 				}
-				if (!StringUtils.isBlank(hostUrlParam)) {
-					if (hostUrlAliases.contains(hostUrlParam) || Strings.CS.startsWith(customURI, hostUrlParam)) {
-						UriComponents hostUrl = UriComponentsBuilder.fromUriString(hostUrlParam).build();
-						customURI = UriComponentsBuilder.fromUriString(customURI).host(hostUrl.getHost()).toUriString();
-					} else {
-						UriComponents customHost = UriComponentsBuilder.fromUriString(customURI).build();
-						customURI = customHost.getScheme() + "://" + customHost.getHost();
-					}
-				}
+				customURI = SecurityUtils.resolveSignInRedirect(customURI, app, request);
 				if (Strings.CS.contains(customURI, "cause=?")) {
 					customURI = customURI.replace("cause=?", "cause=" + exception.getMessage());
 				}

@@ -22,7 +22,7 @@ import com.erudika.para.core.utils.Utils;
 import com.erudika.para.server.utils.HttpUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.springframework.security.web.savedrequest.DefaultSavedRequest;
+import java.nio.charset.StandardCharsets;
 import org.springframework.security.web.savedrequest.RequestCache;
 import org.springframework.security.web.savedrequest.SavedRequest;
 import org.springframework.security.web.util.matcher.AnyRequestMatcher;
@@ -52,9 +52,17 @@ public class SimpleRequestCache implements RequestCache {
 	@Override
 	public void saveRequest(HttpServletRequest request, HttpServletResponse response) {
 		if (anyRequestMatcher.matches(request) && !ajaxRequestMatcher.matches(request)) {
-			DefaultSavedRequest savedRequest = new DefaultSavedRequest(request);
+			// The redirect strategy adds the servlet context path on return.
+			String target = request.getRequestURI().substring(request.getContextPath().length());
+			if (target.isEmpty()) {
+				target = "/";
+			}
+			String query = request.getQueryString();
+			if (query != null && !query.isEmpty()) {
+				target += "?" + query;
+			}
 			HttpUtils.setStateParam(Para.getConfig().returnToCookieName(),
-					Utils.base64enc(savedRequest.getRedirectUrl().getBytes()), request, response);
+					Utils.base64enc(target.getBytes(StandardCharsets.UTF_8)), request, response);
 		}
 	}
 

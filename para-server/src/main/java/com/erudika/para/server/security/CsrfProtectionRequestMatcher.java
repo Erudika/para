@@ -18,8 +18,10 @@
 package com.erudika.para.server.security;
 
 import com.erudika.para.core.utils.Para;
+import com.erudika.para.server.security.filters.PasswordAuthFilter;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.regex.Pattern;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.security.web.util.matcher.RegexRequestMatcher;
 import org.springframework.security.web.util.matcher.RequestMatcher;
 
@@ -35,7 +37,8 @@ public final class CsrfProtectionRequestMatcher implements RequestMatcher {
 	public static final RequestMatcher INSTANCE = new CsrfProtectionRequestMatcher();
 	private final Pattern allowedMethods = Pattern.compile("^(GET|HEAD|TRACE|OPTIONS)$");
 	private final RegexRequestMatcher authEndpoints = new RegexRequestMatcher("^/\\w+_auth", null, true);
-	private final RegexRequestMatcher passAuthEndpoint = new RegexRequestMatcher("^/password_auth", null, true);
+	private final RequestMatcher passAuthEndpoint =
+			PathPatternRequestMatcher.withDefaults().matcher("/" + PasswordAuthFilter.PASSWORD_ACTION);
 	private final RegexRequestMatcher samlEndpoint = new RegexRequestMatcher("^/saml_auth.*", null, true);
 	private final RegexRequestMatcher samlMetaEndpoint = new RegexRequestMatcher("^/saml_metadata.*", null, true);
 	private final RegexRequestMatcher signinEndpoint = new RegexRequestMatcher("^" + Para.getConfig().signinPath() + ".*", null, true);
@@ -45,13 +48,15 @@ public final class CsrfProtectionRequestMatcher implements RequestMatcher {
 
 	@Override
 	public boolean matches(HttpServletRequest request) {
-		boolean matches = !RestRequestMatcher.INSTANCE.matches(request)
+		if (allowedMethods.matcher(request.getMethod()).matches()) {
+			return false;
+		}
+		return passAuthEndpoint.matches(request) || signinEndpoint.matches(request)
+				|| (!RestRequestMatcher.INSTANCE.matches(request)
 				&& !IgnoredRequestMatcher.INSTANCE.matches(request)
 				&& !samlMetaEndpoint.matches(request)
 				&& !samlEndpoint.matches(request)
-				&& !authEndpoints.matches(request);
-		return !allowedMethods.matcher(request.getMethod()).matches() &&
-				(matches || passAuthEndpoint.matches(request) || signinEndpoint.matches(request));
+				&& !authEndpoints.matches(request));
 	}
 
 }

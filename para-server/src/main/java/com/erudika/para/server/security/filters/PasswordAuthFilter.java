@@ -37,9 +37,11 @@ import java.util.HashMap;
 import java.util.List;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.LockedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.web.authentication.AbstractAuthenticationProcessingFilter;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 
 /**
  * A filter that handles simple authentication requests with email and password.
@@ -60,7 +62,7 @@ public class PasswordAuthFilter extends AbstractAuthenticationProcessingFilter {
 	 * @param defaultFilterProcessesUrl the url of the filter
 	 */
 	public PasswordAuthFilter(String defaultFilterProcessesUrl) {
-		super(defaultFilterProcessesUrl);
+		super(PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, defaultFilterProcessesUrl));
 	}
 
 	/**
