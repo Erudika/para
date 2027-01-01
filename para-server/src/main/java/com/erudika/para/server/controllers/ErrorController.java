@@ -50,7 +50,8 @@ public class ErrorController implements org.springframework.boot.webmvc.error.Er
 	private ErrorPage page;
 
 	/**
-	 * No-args constructor.
+	 * Creates the error page controller.
+	 * @param page custom error page, or {@code null} to use the built-in page
 	 */
 	public ErrorController(@Nullable ErrorPage page) {
 		if (page == null) {

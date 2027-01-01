@@ -203,15 +203,24 @@ public final class FileBackedRequestWrapper extends HttpServletRequestWrapper im
 	 */
 	public static final class BodyTooLargeException extends IOException {
 		private static final long serialVersionUID = 1L;
+
+		/** Creates an exception indicating that the request body exceeded its size limit. */
+		public BodyTooLargeException() { }
 	}
 
 	/** The ZIP framing exceeds configured limits. */
 	public static final class ArchiveLimitException extends IOException {
 		private static final long serialVersionUID = 1L;
+
+		/** Creates an exception indicating that ZIP framing exceeded a configured limit. */
+		public ArchiveLimitException() { }
 	}
 
 	/** The staging directory is held by another import. */
 	public static final class StagingInUseException extends IOException {
 		private static final long serialVersionUID = 1L;
+
+		/** Creates an exception indicating that another import holds the staging directory. */
+		public StagingInUseException() { }
 	}
 }

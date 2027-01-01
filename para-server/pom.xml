@@ -21,9 +21,9 @@
 
 		<!-- PLUGINS -->
 		<!--===== LUCENE =====-->
-		<lucenePluginVer>1.51.2</lucenePluginVer>
+		<lucenePluginVer>1.51.3-SNAPSHOT</lucenePluginVer>
 		<!--===== SQL =====-->
-		<sqlPluginVer>1.51.1</sqlPluginVer>
+		<sqlPluginVer>1.51.2-SNAPSHOT</sqlPluginVer>
 		<!--===== HAZELCAST =====-->
 		<hcPluginVer>1.43.1</hcPluginVer>
 		<!--===== CASSANDRA =====-->

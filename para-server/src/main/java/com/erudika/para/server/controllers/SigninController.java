@@ -43,7 +43,8 @@ public class SigninController {
 	private final SigninPage page;
 
 	/**
-	 * No-args constructor.
+	 * Creates the sign-in page controller.
+	 * @param page page to render outside production, or {@code null} for an empty HTML body
 	 */
 	public SigninController(@Nullable SigninPage page) {
 		this.page = page;

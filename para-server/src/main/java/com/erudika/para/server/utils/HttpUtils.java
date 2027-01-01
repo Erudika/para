@@ -114,10 +114,22 @@ public final class HttpUtils {
 	//    	   ENTITY UTILS
 	/////////////////////////////////////////////
 
+	/**
+	 * Builds a bad request response with an error message.
+	 * @param msg error message
+	 * @return the HTTP 400 response
+	 */
 	public static ResponseEntity<?> badReq(String msg) {
 		return getStatusResponse(HttpStatus.BAD_REQUEST, msg);
 	}
 
+	/**
+	 * Deserializes the request body to the specified type.
+	 * @param <T> expected body type
+	 * @param clazz class to deserialize into
+	 * @param req HTTP request
+	 * @return the deserialized body, or {@code null} if there is no body or it cannot be read
+	 */
 	public static <T> T getEntity(Class<T> clazz, HttpServletRequest req) {
 		try {
 			if (req.getInputStream() != null) {
@@ -130,6 +142,12 @@ public final class HttpUtils {
 		return null;
 	}
 
+	/**
+	 * Extracts the body from a successful response.
+	 * @param <T> expected body type
+	 * @param resp HTTP response
+	 * @return the body, or {@code null} if the response is absent, unsuccessful, or has no body
+	 */
 	@SuppressWarnings("unchecked")
 	public static <T> T getEntity(ResponseEntity<?> resp) {
 		if (resp != null && resp.getStatusCode().is2xxSuccessful() && resp.hasBody()) {
@@ -138,6 +156,11 @@ public final class HttpUtils {
 		return null;
 	}
 
+	/**
+	 * Extracts a map body from a successful response.
+	 * @param resp HTTP response
+	 * @return the response body if it is a map, or an empty map otherwise
+	 */
 	@SuppressWarnings("unchecked")
 	public static Map<String, Object> getEntityAsMap(ResponseEntity<?> resp) {
 		Object body = getEntity(resp);

@@ -36,12 +36,25 @@ import org.springframework.web.bind.annotation.ResponseBody;
 import org.yaml.snakeyaml.Yaml;
 
 /**
+ * Serves the API documentation and its OpenAPI definition.
  *
  * @author Alex Bogdanovski [alex@erudika.com]
  */
 @Controller
 public class ApiDocsController {
 
+	/**
+	 * Creates the API documentation controller.
+	 */
+	public ApiDocsController() { }
+
+	/**
+	 * Renders the API documentation page.
+	 * @param req HTTP request
+	 * @param res HTTP response
+	 * @param model model for the documentation template
+	 * @return the HTML page, or a forbidden response if the API is disabled
+	 */
 	@GetMapping("/apidocs")
 	public ResponseEntity<?> apidocs(HttpServletRequest req, HttpServletResponse res, Model model) {
 		if (!Para.getConfig().apiEnabled()) {
@@ -54,6 +67,12 @@ public class ApiDocsController {
 				body(Utils.compileMustache(model.asMap(), ParaServer.loadResource("templates/apidocs.html")));
 	}
 
+	/**
+	 * Serves the OpenAPI definition as JSON using the configured server port and context path.
+	 * @param req HTTP request
+	 * @param res HTTP response
+	 * @return the JSON definition, or a forbidden response if the API is disabled
+	 */
 	@ResponseBody
 	@GetMapping(path = "/api.json", produces = "text/javascript")
 	public ResponseEntity<String> json(HttpServletRequest req, HttpServletResponse res) {

@@ -234,7 +234,9 @@ public final class SecurityUtils {
 	}
 
 	/**
-	 * Checks a shared per-IP limit for password, App, password-reset, and two-factor attempts.
+	 * Checks the sign-in attempt limit for the application and caller.
+	 * @param appid application identifier
+	 * @param userIdOrIp user ID or IP address to rate-limit, or blank to use the request's remote address
 	 * @param request the current HTTP request
 	 * @return true if the attempt can continue
 	 */
@@ -328,6 +330,7 @@ public final class SecurityUtils {
 	 * Short-lived app proof token, proving proof of app's secret key to Para.
 	 * Works with the passwordless auth filter.
 	 * @param app app object
+	 * @param claims claims to include in the token
 	 * @return a signed JWT or null
 	 */
 	public static SignedJWT generateIdToken(App app, Map<String, Object> claims) {

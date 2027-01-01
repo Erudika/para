@@ -45,7 +45,8 @@ public class LandingPageController {
 	private LandingPage page;
 
 	/**
-	 * No-args constructor.
+	 * Creates the landing page controller.
+	 * @param page custom landing page, or {@code null} to use the built-in page
 	 */
 	public LandingPageController(@Nullable LandingPage page) {
 		if (page == null) {

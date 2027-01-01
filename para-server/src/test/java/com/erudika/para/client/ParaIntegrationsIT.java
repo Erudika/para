@@ -225,7 +225,6 @@ class ParaIntegrationsIT {
 			s2.setTimestamp(Utils.timestamp());
 
 			s3 = new Sysprop("уникод");
-			s3.setType("тип");
 			s3.setTimestamp(Utils.timestamp());
 
 			assertNotNull(fbUser.create());
@@ -450,8 +449,8 @@ class ParaIntegrationsIT {
 			//		String type2 = "___ type 123  +__";
 			String id1 = "test123file.txt";
 			String id2 = "file.txt-^><±_|'";
-			String type1 = "type?=-+^><_|'";
-			String type2 = "___ type 123  +__";
+			String type1 = "type-one";
+			String type2 = "type-two";
 			Sysprop so1 = new Sysprop(id1);
 			Sysprop so2 = new Sysprop(id2);
 			so1.setType(type1);

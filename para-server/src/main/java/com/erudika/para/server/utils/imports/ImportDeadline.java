@@ -44,5 +44,8 @@ public final class ImportDeadline {
 	/** The import exceeded its elapsed-time budget. */
 	public static final class ExpiredException extends IOException {
 		private static final long serialVersionUID = 1L;
+
+		/** Creates an exception indicating that the import ran out of time. */
+		public ExpiredException() { }
 	}
 }

@@ -43,7 +43,8 @@ public class NotFoundController {
 	private final NotFoundPage page;
 
 	/**
-	 * No-args constructor.
+	 * Creates the not-found page controller.
+	 * @param page custom not-found page, or {@code null} to use the built-in page
 	 */
 	public NotFoundController(@Nullable NotFoundPage page) {
 		if (page == null) {
