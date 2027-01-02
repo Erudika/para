@@ -170,7 +170,7 @@ public final class ParaObjectUtils {
 	}
 
 	/**
-	 * Jackson reader operations backed by Para's configured mapper.
+	 * Reads JSON values using Para's configured mapper.
 	 */
 	public static final class JsonReader {
 		private final ObjectReader reader;
@@ -179,26 +179,67 @@ public final class ParaObjectUtils {
 			this.reader = reader;
 		}
 
+		/**
+		 * Reads a JSON string into the configured target type.
+		 * @param input JSON input
+		 * @param <T> target type
+		 * @return the deserialized value
+		 * @throws tools.jackson.core.JacksonException if the input cannot be parsed or mapped
+		 */
 		public <T> T readValue(String input) throws tools.jackson.core.JacksonException {
 			return reader.readValue(input);
 		}
 
+		/**
+		 * Reads an input stream into the configured target type.
+		 * @param input JSON input stream
+		 * @param <T> target type
+		 * @return the deserialized value
+		 * @throws java.io.IOException if the input cannot be read or mapped
+		 */
 		public <T> T readValue(java.io.InputStream input) throws java.io.IOException {
 			return reader.readValue(input);
 		}
 
+		/**
+		 * Converts a JSON tree to the configured target type.
+		 * @param input JSON tree
+		 * @param <T> target type
+		 * @return the deserialized value
+		 * @throws tools.jackson.core.JacksonException if the tree cannot be mapped
+		 */
 		public <T> T readValue(JsonNode input) throws tools.jackson.core.JacksonException {
 			return reader.readValue(input);
 		}
 
+		/**
+		 * Reads a buffered JSON value into the configured target type.
+		 * @param input buffered JSON value
+		 * @param <T> target type
+		 * @return the deserialized value
+		 * @throws java.io.IOException if the value cannot be read or mapped
+		 */
 		public <T> T readValue(tools.jackson.databind.util.TokenBuffer input) throws java.io.IOException {
 			return reader.readValue(input);
 		}
 
+		/**
+		 * Reads a JSON tree from an input stream.
+		 * @param input JSON input stream
+		 * @return the parsed JSON tree
+		 * @throws java.io.IOException if the input cannot be read or parsed
+		 */
 		public JsonNode readTree(java.io.InputStream input) throws java.io.IOException {
 			return reader.readTree(input);
 		}
 
+		/**
+		 * Reads a sequence of values and applies an action to each value as it is parsed.
+		 * @param input JSON input stream
+		 * @param action action to apply to each parsed value
+		 * @param <T> target type
+		 * @throws java.io.IOException if the input cannot be read or mapped
+		 */
 		public <T> void forEachValue(java.io.InputStream input, java.util.function.Consumer<T> action)
 				throws java.io.IOException {
 			try (tools.jackson.databind.MappingIterator<T> values = reader.readValues(input)) {
@@ -210,7 +251,7 @@ public final class ParaObjectUtils {
 	}
 
 	/**
-	 * Jackson writer operations backed by Para's configured mapper.
+	 * Writes JSON values using Para's configured mapper.
 	 */
 	public static final class JsonWriter {
 		private final ObjectWriter writer;
@@ -219,18 +260,41 @@ public final class ParaObjectUtils {
 			this.writer = writer;
 		}
 
+		/**
+		 * Returns a writer configured for the given value type.
+		 * @param type value type
+		 * @return a writer for the specified type
+		 */
 		public JsonWriter forType(Class<?> type) {
 			return new JsonWriter(writer.forType(type));
 		}
 
+		/**
+		 * Serializes a value as a JSON string.
+		 * @param value value to serialize
+		 * @return serialized JSON
+		 * @throws tools.jackson.core.JacksonException if the value cannot be serialized
+		 */
 		public String writeValueAsString(Object value) throws tools.jackson.core.JacksonException {
 			return writer.writeValueAsString(value);
 		}
 
+		/**
+		 * Serializes a value as UTF-8 JSON bytes.
+		 * @param value value to serialize
+		 * @return serialized JSON bytes
+		 * @throws tools.jackson.core.JacksonException if the value cannot be serialized
+		 */
 		public byte[] writeValueAsBytes(Object value) throws tools.jackson.core.JacksonException {
 			return writer.writeValueAsBytes(value);
 		}
 
+		/**
+		 * Writes a value as JSON to an output stream.
+		 * @param output destination stream
+		 * @param value value to serialize
+		 * @throws java.io.IOException if writing fails
+		 */
 		public void writeValue(java.io.OutputStream output, Object value) throws java.io.IOException {
 			writer.writeValue(output, value);
 		}
