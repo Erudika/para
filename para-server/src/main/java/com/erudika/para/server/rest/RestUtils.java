@@ -244,7 +244,7 @@ public final class RestUtils {
 					entity = is;
 				} else {
 					if (batchMode && is.available() > maxReqSize) {
-						JsonNode entityNode = ParaObjectUtils.getJsonReader(type).readTree(is);
+						JsonNode entityNode = ParaObjectUtils.jsonReader(type).readTree(is);
 						boolean tooLarge = false;
 						if (entityNode.isArray()) {
 							for (JsonNode i : entityNode) {
@@ -258,9 +258,9 @@ public final class RestUtils {
 							return getStatusResponse(HttpStatus.BAD_REQUEST, "Batch request too large or "
 									+ "containing items larger than the max. allowed size " + maxReqSizeKb + " KB.");
 						}
-						entity = ParaObjectUtils.getJsonReader(type).readValue(entityNode);
+						entity = ParaObjectUtils.jsonReader(type).readValue(entityNode);
 					} else {
-						entity = ParaObjectUtils.getJsonReader(type).readValue(is);
+						entity = ParaObjectUtils.jsonReader(type).readValue(is);
 					}
 				}
 			} else {
@@ -1067,7 +1067,7 @@ public final class RestUtils {
 			response.setStatus(status);
 			response.setContentType(MediaType.APPLICATION_JSON_VALUE);
 			response.setCharacterEncoding(Para.getConfig().defaultEncoding());
-			ParaObjectUtils.getJsonWriter().writeValue(out, getStatusResponse(HttpStatus.valueOf(status), message).getBody());
+			ParaObjectUtils.jsonWriter().writeValue(out, getStatusResponse(HttpStatus.valueOf(status), message).getBody());
 		} catch (Exception ex) {
 			logger.error(null, ex);
 		}
@@ -1086,7 +1086,7 @@ public final class RestUtils {
 			response.setStatus(HttpServletResponse.SC_OK);
 			response.setContentType(MediaType.APPLICATION_JSON_VALUE);
 			response.setCharacterEncoding(Para.getConfig().defaultEncoding());
-			ParaObjectUtils.getJsonWriter().writeValue(out, obj);
+			ParaObjectUtils.jsonWriter().writeValue(out, obj);
 		} catch (Exception ex) {
 			logger.error(null, ex);
 		}

@@ -26,7 +26,7 @@ import com.erudika.para.core.utils.Utils;
 import com.erudika.para.server.security.AuthenticatedUserDetails;
 import com.erudika.para.server.security.SecurityUtils;
 import com.erudika.para.server.security.UserAuthentication;
-import tools.jackson.databind.ObjectReader;
+import com.erudika.para.core.utils.ParaObjectUtils.JsonReader;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -60,7 +60,7 @@ public class SlackAuthFilter extends AbstractAuthenticationProcessingFilter {
 	private static final Logger logger = LoggerFactory.getLogger(SlackAuthFilter.class);
 
 	private final CloseableHttpClient httpclient;
-	private final ObjectReader jreader;
+	private final JsonReader jreader;
 	private static final String PROFILE_URL = "https://slack.com/api/users.identity";
 	private static final String TOKEN_URL = "https://slack.com/api/oauth.v2.access";
 	private static final String PAYLOAD = "code={0}&redirect_uri={1}&client_id={2}&client_secret={3}";
@@ -76,7 +76,7 @@ public class SlackAuthFilter extends AbstractAuthenticationProcessingFilter {
 	 */
 	public SlackAuthFilter(final String defaultFilterProcessesUrl) {
 		super(defaultFilterProcessesUrl);
-		this.jreader = ParaObjectUtils.getJsonReader(Map.class);
+		this.jreader = ParaObjectUtils.jsonReader(Map.class);
 		int timeout = 30;
 		this.httpclient = HttpClientBuilder.create().
 				setDefaultRequestConfig(RequestConfig.custom().

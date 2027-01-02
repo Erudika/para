@@ -34,7 +34,6 @@ import com.erudika.para.core.utils.ParaObjectUtils;
 import com.erudika.para.core.utils.Utils;
 import com.erudika.para.core.validation.Constraint;
 import com.fasterxml.jackson.annotation.JsonInclude;
-import tools.jackson.databind.ObjectMapper;
 import java.io.Closeable;
 import java.io.IOException;
 import java.io.InputStream;
@@ -91,6 +90,10 @@ import org.apache.hc.core5.io.CloseMode;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import tools.jackson.core.JacksonException;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.SerializationFeature;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The Java REST client for communicating with a Para API server.
@@ -102,6 +105,15 @@ public final class ParaClient implements Closeable {
 	private static final String DEFAULT_ENDPOINT = "https://paraio.com";
 	private static final String DEFAULT_PATH = "/v1/";
 	private static final String JWT_PATH = "/jwt_auth";
+
+	private static final ObjectMapper JSON_MAPPER = JsonMapper.builder()
+			.enable(DeserializationFeature.ACCEPT_EMPTY_STRING_AS_NULL_OBJECT)
+			.disable(SerializationFeature.INDENT_OUTPUT)
+			.changeDefaultPropertyInclusion(incl -> incl.
+					withContentInclusion(JsonInclude.Include.USE_DEFAULTS).
+					withValueInclusion(JsonInclude.Include.USE_DEFAULTS))
+			.findAndAddModules()
+			.build();
 
 	/**
 	 * Special mode for highly restrictive environments, like AWS Lambda, where we want to execute long-running
@@ -126,7 +138,6 @@ public final class ParaClient implements Closeable {
 	private boolean throwExceptionOnHTTPError;
 	private final CloseableHttpClient httpclient;
 	private final CloseableHttpAsyncClient httpasyncclient;
-	private final ObjectMapper mapper;
 	private final Object tokenRefreshLock = new Object();
 	private volatile CompletableFuture<Boolean> tokenRefreshFuture;
 
@@ -142,10 +153,6 @@ public final class ParaClient implements Closeable {
 			logger.warn("Secret key appears to be invalid. Make sure you call 'signIn()' first.");
 		}
 		this.throwExceptionOnHTTPError = false;
-		mapper = ParaObjectUtils.getJsonMapper().rebuild()
-				.changeDefaultPropertyInclusion(incl -> incl.withContentInclusion(JsonInclude.Include.USE_DEFAULTS)
-						.withValueInclusion(JsonInclude.Include.USE_DEFAULTS))
-				.build();
 
 		SSLFactory sslFactory = null;
 		if (!StringUtils.isBlank(truststorePath)) {
@@ -332,7 +339,7 @@ public final class ParaClient implements Closeable {
 		if (!StringUtils.isBlank(token)) {
 			try {
 				String payload = Utils.base64dec(StringUtils.substringBetween(token, ".", "."));
-				Map<?, ?> decoded = mapper.readValue(payload, Map.class);
+				Map<?, ?> decoded = JSON_MAPPER.readValue(payload, Map.class);
 				if (decoded != null && decoded.containsKey("exp")) {
 					this.tokenKeyExpires = (Long) decoded.get("exp");
 					this.tokenKeyNextRefresh = (Long) decoded.get("refresh");
@@ -521,7 +528,7 @@ public final class ParaClient implements Closeable {
 				if (type.isAssignableFrom(String.class)) {
 					return (T) new String(in.readAllBytes(), Para.getConfig().defaultEncoding());
 				} else {
-					return mapper.readerFor(type).readValue(in);
+					return JSON_MAPPER.readerFor(type).readValue(in);
 				}
 			}
 		} catch (Exception ex) {
@@ -539,7 +546,7 @@ public final class ParaClient implements Closeable {
 				if (type.isAssignableFrom(String.class)) {
 					return (T) new String(entity, Para.getConfig().defaultEncoding());
 				} else {
-					return mapper.readerFor(type).readValue(entity);
+					return JSON_MAPPER.readerFor(type).readValue(entity);
 				}
 			}
 		} catch (Exception ex) {
@@ -891,7 +898,7 @@ public final class ParaClient implements Closeable {
 	private byte[] getJsonEntityAsBytes(Object entity) {
 		if (entity != null) {
 			try {
-				return ParaObjectUtils.getJsonWriterNoIdent().writeValueAsBytes(entity);
+				return JSON_MAPPER.writeValueAsBytes(entity);
 			} catch (JacksonException ex) {
 				logger.error(null, ex);
 			}

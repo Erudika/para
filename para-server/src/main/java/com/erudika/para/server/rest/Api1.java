@@ -62,7 +62,7 @@ import tools.jackson.core.StreamWriteFeature;
 import tools.jackson.core.exc.StreamConstraintsException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.MapperFeature;
-import tools.jackson.databind.ObjectReader;
+import com.erudika.para.core.utils.ParaObjectUtils.JsonReader;
 import tools.jackson.databind.ObjectWriter;
 import tools.jackson.databind.SerializationFeature;
 import tools.jackson.databind.json.JsonMapper;
@@ -821,7 +821,7 @@ public final class Api1 {
 							jwt.getJWTClaimsSet().getClaim("getCredentials") != null) {
 						App a = getDAO().read(App.id((String) jwt.getJWTClaimsSet().getClaim("getCredentials")));
 						if (a != null) {
-							Map<String, Object> obj = ParaObjectUtils.getJsonReader(Map.class)
+							Map<String, Object> obj = ParaObjectUtils.jsonReader(Map.class)
 									.readValue(ParaObjectUtils.toJSON(a));
 							obj.put("credentials", a.getCredentials());
 							return ResponseEntity.ok(obj);
@@ -1387,9 +1387,8 @@ public final class Api1 {
 			return getStatusResponse(HttpStatus.NOT_FOUND, "App not found.");
 		}
 		return respondToClient(req, false, "Import failed.", () -> {
-			ObjectReader reader = ParaObjectUtils.getJsonMapper()
-					.readerFor(new TypeReference<Map<String, Object>>() {
-					});
+			JsonReader reader = ParaObjectUtils.jsonReader(new TypeReference<Map<String, Object>>() {
+			});
 			int count = 0;
 			int importBatchSize = Para.getConfig().importBatchSize();
 			if (importBatchSize <= 0 || importBatchSize > 1000) {
@@ -1480,11 +1479,11 @@ public final class Api1 {
 		return getStatusResponse(HttpStatus.INTERNAL_SERVER_ERROR, "Import failed.");
 	}
 
-	private int importEntry(InputStream entry, ObjectReader reader, App app, int batchSize,
+	private int importEntry(InputStream entry, JsonReader reader, App app, int batchSize,
 			List<ParaObject> pending, long remainingObjects, long maxObjectBytes, long maxBatchBytes,
 			long[] pendingBudget, ImportDeadline deadline) throws IOException {
 		int count = 0;
-		JsonFactory factory = ((JsonFactory) ParaObjectUtils.getJsonMapper().tokenStreamFactory()).rebuild()
+		JsonFactory factory = ParaObjectUtils.jsonFactory().rebuild()
 				.streamReadConstraints(StreamReadConstraints.builder().maxNestingDepth(128)
 						.maxStringLength((int) maxObjectBytes).maxNameLength((int) maxObjectBytes).build())
 				.build();
@@ -1534,7 +1533,7 @@ public final class Api1 {
 		return count;
 	}
 
-	private ParaObject readImportObject(JsonParser parser, ObjectReader reader, long maxBytes, long[] budget,
+	private ParaObject readImportObject(JsonParser parser, JsonReader reader, long maxBytes, long[] budget,
 			ImportDeadline deadline)
 			throws IOException {
 		long start = parser.currentTokenLocation().getByteOffset();

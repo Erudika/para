@@ -241,7 +241,7 @@ public class MCPUtils {
 
 	static String toJson(Object payload) {
 		try {
-			return ParaObjectUtils.getJsonMapper().writeValueAsString(payload);
+			return ParaObjectUtils.serializeToJson(payload);
 		} catch (JacksonException e) {
 			throw new IllegalStateException("Failed to serialize MCP payload.", e);
 		}

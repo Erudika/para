@@ -296,7 +296,7 @@ public class SAMLAuthFilter extends AbstractAuthenticationProcessingFilter {
 	}
 
 	private String getAccessTokenPayload(Saml2ResponseAssertion profile) {
-		byte[] json = ParaObjectUtils.getJsonWriterNoIdent().writeValueAsBytes(profile.getAttributes());
+		byte[] json = ParaObjectUtils.jsonWriterNoIndent().writeValueAsBytes(profile.getAttributes());
 		return "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9." + Utils.base64encURL(json) + ".bogus";
 	}
 

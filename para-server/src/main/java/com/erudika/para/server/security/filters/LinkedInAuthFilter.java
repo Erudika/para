@@ -27,7 +27,7 @@ import com.erudika.para.server.security.AuthenticatedUserDetails;
 import com.erudika.para.server.security.SecurityUtils;
 import com.erudika.para.server.security.UserAuthentication;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectReader;
+import com.erudika.para.core.utils.ParaObjectUtils.JsonReader;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -60,7 +60,7 @@ public class LinkedInAuthFilter extends AbstractAuthenticationProcessingFilter {
 	private static final Logger logger = LoggerFactory.getLogger(LinkedInAuthFilter.class);
 
 	private final CloseableHttpClient httpclient;
-	private final ObjectReader jreader;
+	private final JsonReader jreader;
 	private static final String PROFILE_URL = "https://api.linkedin.com/v2/me"
 			+ "?projection=(id,firstName,lastName,profilePicture(displayImage~:playableStreams))";
 	private static final String EMAIL_URL = "https://api.linkedin.com/v2/emailAddress"
@@ -80,7 +80,7 @@ public class LinkedInAuthFilter extends AbstractAuthenticationProcessingFilter {
 	 */
 	public LinkedInAuthFilter(final String defaultFilterProcessesUrl) {
 		super(defaultFilterProcessesUrl);
-		this.jreader = ParaObjectUtils.getJsonReader(Map.class);
+		this.jreader = ParaObjectUtils.jsonReader(Map.class);
 		int timeout = 30;
 		this.httpclient = HttpClientBuilder.create().
 				setDefaultRequestConfig(RequestConfig.custom().

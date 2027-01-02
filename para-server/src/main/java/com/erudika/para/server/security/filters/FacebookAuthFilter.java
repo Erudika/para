@@ -26,7 +26,7 @@ import com.erudika.para.core.utils.Utils;
 import com.erudika.para.server.security.AuthenticatedUserDetails;
 import com.erudika.para.server.security.SecurityUtils;
 import com.erudika.para.server.security.UserAuthentication;
-import tools.jackson.databind.ObjectReader;
+import com.erudika.para.core.utils.ParaObjectUtils.JsonReader;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -55,7 +55,7 @@ public class FacebookAuthFilter extends AbstractAuthenticationProcessingFilter {
 	private static final Logger logger = LoggerFactory.getLogger(FacebookAuthFilter.class);
 
 	private final CloseableHttpClient httpclient;
-	private final ObjectReader jreader;
+	private final JsonReader jreader;
 	private static final String PROFILE_URL = "https://graph.facebook.com/me?"
 			+ "fields=name,email,picture.width(400).type(square).height(400)&access_token=";
 	private static final String TOKEN_URL = "https://graph.facebook.com/oauth/access_token?"
@@ -71,7 +71,7 @@ public class FacebookAuthFilter extends AbstractAuthenticationProcessingFilter {
 	 */
 	public FacebookAuthFilter(String defaultFilterProcessesUrl) {
 		super(defaultFilterProcessesUrl);
-		this.jreader = ParaObjectUtils.getJsonReader(Map.class);
+		this.jreader = ParaObjectUtils.jsonReader(Map.class);
 		int timeout = 30;
 		this.httpclient = HttpClientBuilder.create().
 				setDefaultRequestConfig(RequestConfig.custom().
@@ -214,7 +214,7 @@ public class FacebookAuthFilter extends AbstractAuthenticationProcessingFilter {
 		return null;
 	}
 
-	static String parseAccessToken(String token, ObjectReader jreader) {
+	static String parseAccessToken(String token, JsonReader jreader) {
 		if (StringUtils.isBlank(token)) {
 			return null;
 		}

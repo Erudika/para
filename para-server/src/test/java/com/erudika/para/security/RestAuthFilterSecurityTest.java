@@ -25,6 +25,9 @@ import com.erudika.para.core.utils.Utils;
 import com.erudika.para.server.security.AuthenticatedUserDetails;
 import com.erudika.para.server.security.JWTAuthentication;
 import com.erudika.para.server.security.RestAuthFilter;
+import com.erudika.para.server.security.SecurityUtils;
+import ch.qos.logback.classic.Level;
+import org.slf4j.LoggerFactory;
 import org.junit.jupiter.api.AfterEach;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -88,7 +91,15 @@ class RestAuthFilterSecurityTest {
 		MockHttpServletResponse response = new MockHttpServletResponse();
 		boolean[] called = {false};
 
-		new RestAuthFilter().doFilter(request, response, (req, res) -> called[0] = true);
+		ch.qos.logback.classic.Logger logger = (ch.qos.logback.classic.Logger)
+				LoggerFactory.getLogger(SecurityUtils.class);
+		Level previousLevel = logger.getLevel();
+		logger.setLevel(Level.OFF);
+		try {
+			new RestAuthFilter().doFilter(request, response, (req, res) -> called[0] = true);
+		} finally {
+			logger.setLevel(previousLevel);
+		}
 
 		assertEquals(403, response.getStatus());
 		assertFalse(called[0]);

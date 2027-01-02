@@ -367,7 +367,7 @@ public final class HttpUtils {
 		try {
 			return getHttpClient().execute(post, (resp) -> {
 				if (resp.getEntity() != null) {
-					Map<String, Object> data = ParaObjectUtils.getJsonReader(Map.class).
+					Map<String, Object> data = ParaObjectUtils.jsonReader(Map.class).
 							readValue(resp.getEntity().getContent());
 					if (data != null && data.containsKey("success")) {
 						if (data.get("error-codes") != null) {

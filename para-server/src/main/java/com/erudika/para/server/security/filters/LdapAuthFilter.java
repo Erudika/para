@@ -279,7 +279,7 @@ public class LdapAuthFilter extends AbstractAuthenticationProcessingFilter {
 	}
 
 	private String getAccessTokenPayload(LdapPerson profile) {
-		byte[] json = ParaObjectUtils.getJsonWriterNoIdent().writeValueAsBytes(profile);
+		byte[] json = ParaObjectUtils.jsonWriterNoIndent().writeValueAsBytes(profile);
 		return "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9." + Utils.base64encURL(json) + ".bogus";
 	}
 

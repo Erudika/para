@@ -27,7 +27,7 @@ import com.erudika.para.server.security.AuthenticatedUserDetails;
 import com.erudika.para.server.security.OAuth1HmacSigner;
 import com.erudika.para.server.security.SecurityUtils;
 import com.erudika.para.server.security.UserAuthentication;
-import tools.jackson.databind.ObjectReader;
+import com.erudika.para.core.utils.ParaObjectUtils.JsonReader;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -62,7 +62,7 @@ public class TwitterAuthFilter extends AbstractAuthenticationProcessingFilter {
 	private static final Logger logger = LoggerFactory.getLogger(TwitterAuthFilter.class);
 
 	private final CloseableHttpClient httpclient;
-	private final ObjectReader jreader;
+	private final JsonReader jreader;
 	private static final String FLOW_URL1 = "https://api.twitter.com/oauth/request_token";
 	private static final String FLOW_URL2 = "https://api.twitter.com/oauth/authenticate?";
 	private static final String FLOW_URL3 = "https://api.twitter.com/oauth/access_token";
@@ -79,7 +79,7 @@ public class TwitterAuthFilter extends AbstractAuthenticationProcessingFilter {
 	 */
 	public TwitterAuthFilter(final String defaultFilterProcessesUrl) {
 		super(defaultFilterProcessesUrl);
-		this.jreader = ParaObjectUtils.getJsonReader(Map.class);
+		this.jreader = ParaObjectUtils.jsonReader(Map.class);
 		int timeout = 30;
 		this.httpclient = HttpClientBuilder.create().
 				setDefaultRequestConfig(RequestConfig.custom().

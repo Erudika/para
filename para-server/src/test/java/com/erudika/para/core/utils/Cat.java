@@ -85,7 +85,7 @@ public class Cat implements Serializable {
 	@Override
 	public String toString() {
 		try {
-			return ParaObjectUtils.getJsonMapper().writeValueAsString(this);
+			return ParaObjectUtils.serializeToJson(this);
 		} catch (JacksonException ex) {
 			return "";
 		}

@@ -83,7 +83,7 @@ public class ApiDocsController {
 		String yml = ParaServer.loadResource("templates/api.yaml");
 		yml = Strings.CS.replaceOnce(yml, "{{serverUrl}}", "http://localhost:" + Para.getConfig().serverPort());
 		yml = Strings.CS.replaceOnce(yml, "{{contextPath}}", Para.getConfig().serverContextPath());
-		String result = ParaObjectUtils.getJsonWriter().writeValueAsString(yaml.load(yml));
+		String result = ParaObjectUtils.jsonWriter().writeValueAsString(yaml.load(yml));
 		return ResponseEntity.ok().cacheControl(CacheControl.maxAge(1, TimeUnit.HOURS)).eTag(Utils.md5(result)).body(result);
 	}
 

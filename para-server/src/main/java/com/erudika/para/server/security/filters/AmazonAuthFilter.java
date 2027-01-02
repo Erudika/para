@@ -26,7 +26,7 @@ import com.erudika.para.core.utils.Utils;
 import com.erudika.para.server.security.AuthenticatedUserDetails;
 import com.erudika.para.server.security.SecurityUtils;
 import com.erudika.para.server.security.UserAuthentication;
-import tools.jackson.databind.ObjectReader;
+import com.erudika.para.core.utils.ParaObjectUtils.JsonReader;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -59,7 +59,7 @@ public class AmazonAuthFilter extends AbstractAuthenticationProcessingFilter {
 	private static final Logger logger = LoggerFactory.getLogger(AmazonAuthFilter.class);
 
 	private final CloseableHttpClient httpclient;
-	private final ObjectReader jreader;
+	private final JsonReader jreader;
 	private static final String PROFILE_URL = "https://api.amazon.com/user/profile";
 	private static final String TOKEN_URL = "https://api.amazon.com/auth/o2/token";
 	private static final String PAYLOAD = "code={0}&redirect_uri={1}&client_id={2}&client_secret={3}"
@@ -76,7 +76,7 @@ public class AmazonAuthFilter extends AbstractAuthenticationProcessingFilter {
 	 */
 	public AmazonAuthFilter(final String defaultFilterProcessesUrl) {
 		super(defaultFilterProcessesUrl);
-		this.jreader = ParaObjectUtils.getJsonReader(Map.class);
+		this.jreader = ParaObjectUtils.jsonReader(Map.class);
 		int timeout = 30;
 		this.httpclient = HttpClientBuilder.create().
 				setDefaultRequestConfig(RequestConfig.custom().

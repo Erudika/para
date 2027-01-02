@@ -31,13 +31,6 @@ import com.erudika.para.core.Webhook;
 import com.erudika.para.core.annotations.Stored;
 import static com.erudika.para.core.utils.Utils.getAllDeclaredFields;
 import com.fasterxml.jackson.annotation.JsonInclude;
-import tools.jackson.databind.DeserializationFeature;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
-import tools.jackson.databind.ObjectReader;
-import tools.jackson.databind.ObjectWriter;
-import tools.jackson.databind.SerializationFeature;
-import tools.jackson.databind.json.JsonMapper;
 import java.lang.annotation.Annotation;
 import java.lang.reflect.Field;
 import java.util.Arrays;
@@ -57,6 +50,13 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectReader;
+import tools.jackson.databind.ObjectWriter;
+import tools.jackson.databind.SerializationFeature;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Contains methods for object/grid mapping, JSON serialization, class scanning and resolution.
@@ -73,7 +73,9 @@ public final class ParaObjectUtils {
 	private static final ObjectMapper JSON_MAPPER = JsonMapper.builder()
 			.enable(DeserializationFeature.ACCEPT_EMPTY_STRING_AS_NULL_OBJECT)
 			.disable(SerializationFeature.INDENT_OUTPUT)
-			.changeDefaultPropertyInclusion(incl -> incl.withContentInclusion(JsonInclude.Include.NON_NULL).withValueInclusion(JsonInclude.Include.NON_NULL))
+			.changeDefaultPropertyInclusion(incl -> incl.
+					withContentInclusion(JsonInclude.Include.NON_NULL).
+					withValueInclusion(JsonInclude.Include.NON_NULL))
 			.findAndAddModules()
 			.build();
 	private static final Set<String> RESERVED_TYPE_NAMES = Set.of("search", "utils", "para");
@@ -100,7 +102,7 @@ public final class ParaObjectUtils {
 	 *
 	 * @return JSON object mapper
 	 */
-	public static ObjectMapper getJsonMapper() {
+	static ObjectMapper getJsonMapper() {
 		return JSON_MAPPER;
 	}
 
@@ -110,8 +112,34 @@ public final class ParaObjectUtils {
 	 * @param type the type to read
 	 * @return JSON object reader
 	 */
-	public static ObjectReader getJsonReader(Class<?> type) {
-		return JSON_MAPPER.reader().forType(type);
+	public static JsonReader jsonReader(Class<?> type) {
+		return new JsonReader(JSON_MAPPER.reader().forType(type));
+	}
+
+	/**
+	 * Returns a configured JSON reader for a generic type.
+	 * @param typeReference the type to read
+	 * @return JSON reader
+	 */
+	public static JsonReader jsonReader(tools.jackson.core.type.TypeReference<?> typeReference) {
+		return new JsonReader(JSON_MAPPER.readerFor(typeReference));
+	}
+
+	/**
+	 * Converts an object to a JSON tree using the internal object mapper.
+	 * @param obj an object
+	 * @return JSON tree
+	 */
+	public static JsonNode toJsonNode(Object obj) {
+		return JSON_MAPPER.valueToTree(obj);
+	}
+
+	/**
+	 * Returns a copy of the configured JSON stream factory.
+	 * @return configured JSON factory
+	 */
+	public static tools.jackson.core.json.JsonFactory jsonFactory() {
+		return ((tools.jackson.core.json.JsonFactory) JSON_MAPPER.tokenStreamFactory()).rebuild().build();
 	}
 
 	/**
@@ -119,8 +147,8 @@ public final class ParaObjectUtils {
 	 *
 	 * @return JSON object writer
 	 */
-	public static ObjectWriter getJsonWriter() {
-		return JSON_MAPPER.writer();
+	public static JsonWriter jsonWriter() {
+		return new JsonWriter(JSON_MAPPER.writer());
 	}
 
 	/**
@@ -128,8 +156,84 @@ public final class ParaObjectUtils {
 	 *
 	 * @return JSON object writer with indentation disabled
 	 */
-	public static ObjectWriter getJsonWriterNoIdent() {
-		return JSON_MAPPER.writer().without(SerializationFeature.INDENT_OUTPUT);
+	public static JsonWriter jsonWriterNoIndent() {
+		return new JsonWriter(JSON_MAPPER.writer().without(SerializationFeature.INDENT_OUTPUT));
+	}
+
+	/**
+	 * Converts an object to JSON string using the internal object mapper.
+	 * @param obj an object
+	 * @return JSON string
+	 */
+	public static String serializeToJson(Object obj) {
+		return jsonWriterNoIndent().writeValueAsString(obj);
+	}
+
+	/**
+	 * Jackson reader operations backed by Para's configured mapper.
+	 */
+	public static final class JsonReader {
+		private final ObjectReader reader;
+
+		private JsonReader(ObjectReader reader) {
+			this.reader = reader;
+		}
+
+		public <T> T readValue(String input) throws tools.jackson.core.JacksonException {
+			return reader.readValue(input);
+		}
+
+		public <T> T readValue(java.io.InputStream input) throws java.io.IOException {
+			return reader.readValue(input);
+		}
+
+		public <T> T readValue(JsonNode input) throws tools.jackson.core.JacksonException {
+			return reader.readValue(input);
+		}
+
+		public <T> T readValue(tools.jackson.databind.util.TokenBuffer input) throws java.io.IOException {
+			return reader.readValue(input);
+		}
+
+		public JsonNode readTree(java.io.InputStream input) throws java.io.IOException {
+			return reader.readTree(input);
+		}
+
+		public <T> void forEachValue(java.io.InputStream input, java.util.function.Consumer<T> action)
+				throws java.io.IOException {
+			try (tools.jackson.databind.MappingIterator<T> values = reader.readValues(input)) {
+				while (values.hasNext()) {
+					action.accept(values.next());
+				}
+			}
+		}
+	}
+
+	/**
+	 * Jackson writer operations backed by Para's configured mapper.
+	 */
+	public static final class JsonWriter {
+		private final ObjectWriter writer;
+
+		private JsonWriter(ObjectWriter writer) {
+			this.writer = writer;
+		}
+
+		public JsonWriter forType(Class<?> type) {
+			return new JsonWriter(writer.forType(type));
+		}
+
+		public String writeValueAsString(Object value) throws tools.jackson.core.JacksonException {
+			return writer.writeValueAsString(value);
+		}
+
+		public byte[] writeValueAsBytes(Object value) throws tools.jackson.core.JacksonException {
+			return writer.writeValueAsBytes(value);
+		}
+
+		public void writeValue(java.io.OutputStream output, Object value) throws java.io.IOException {
+			writer.writeValue(output, value);
+		}
 	}
 
 	/////////////////////////////////////////////
@@ -224,7 +328,7 @@ public final class ParaObjectUtils {
 			try {
 				String[] parts = StringUtils.split(authorization, '.');
 				if (parts.length > 1) {
-					Map<String, Object> jwt = getJsonReader(Map.class).readValue(Utils.base64dec(parts[1]));
+					Map<String, Object> jwt = jsonReader(Map.class).readValue(Utils.base64dec(parts[1]));
 					if (jwt != null && jwt.containsKey(Config._APPID)) {
 						appid = (String) jwt.get(Config._APPID);
 					}
@@ -322,7 +426,7 @@ public final class ParaObjectUtils {
 					String name = field.getName();
 					Object value = PropertyUtils.getProperty(pojo, name);
 					if (!Utils.isBasicType(field.getType()) && flattenNestedObjectsToString) {
-						value = getJsonWriterNoIdent().writeValueAsString(value);
+						value = jsonWriterNoIndent().writeValueAsString(value);
 					}
 					if (Arrays.stream(field.getAnnotations()).
 							map((a) -> a.annotationType().getSimpleName()).
@@ -583,7 +687,7 @@ public final class ParaObjectUtils {
 			return null;
 		}
 		try {
-			Map<String, Object> map = getJsonReader(Map.class).readValue(json);
+			Map<String, Object> map = jsonReader(Map.class).readValue(json);
 			return setAnnotatedFields(map);
 		} catch (Exception e) {
 			logger.error(null, e);
@@ -603,7 +707,7 @@ public final class ParaObjectUtils {
 			return "{}";
 		}
 		try {
-			return getJsonWriter().writeValueAsString(obj);
+			return jsonWriter().writeValueAsString(obj);
 		} catch (Exception e) {
 			logger.error(null, e);
 		}

@@ -85,7 +85,7 @@ public class RestUtilsTest {
 
 	private InputStream getInputStream(Object obj) {
 		if (obj != null) {
-			return new ByteArrayInputStream(ParaObjectUtils.getJsonWriter().
+			return new ByteArrayInputStream(ParaObjectUtils.jsonWriter().
 					forType(obj.getClass()).writeValueAsBytes(obj));
 		}
 		return null;

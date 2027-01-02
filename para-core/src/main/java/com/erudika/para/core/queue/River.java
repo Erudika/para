@@ -26,7 +26,6 @@ import com.erudika.para.core.utils.Config;
 import com.erudika.para.core.utils.Para;
 import com.erudika.para.core.utils.ParaObjectUtils;
 import com.erudika.para.core.utils.Utils;
-import tools.jackson.databind.ObjectReader;
 import java.nio.charset.Charset;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -52,6 +51,8 @@ import org.apache.hc.core5.http.io.entity.StringEntity;
 import org.apache.hc.core5.http.protocol.HttpContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import tools.jackson.databind.ObjectReader;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Pulls messages from a queue and processes them.
@@ -62,6 +63,7 @@ public abstract class River implements Runnable {
 
 	private static final Logger logger = LoggerFactory.getLogger(River.class);
 	private static final CloseableHttpClient HTTP;
+	private static final JsonMapper JSON_MAPPER = JsonMapper.builder().build();
 	private static ConcurrentHashMap<String, Integer> pendingIds;
 
 	/**
@@ -94,7 +96,7 @@ public abstract class River implements Runnable {
 		List<ParaObject> createList = new LinkedList<>();
 		List<ParaObject> updateList = new LinkedList<>();
 		List<ParaObject> deleteList = new LinkedList<>();
-		ObjectReader jreader = ParaObjectUtils.getJsonReader(Map.class);
+		ObjectReader jreader = JSON_MAPPER.readerFor(Map.class);
 		int idleCount = 0;
 
 		try {

@@ -21,10 +21,9 @@ import com.erudika.para.core.listeners.WebhookIOListener;
 import com.erudika.para.core.rest.CustomResourceHandler;
 import com.erudika.para.core.utils.Config;
 import com.erudika.para.core.utils.Para;
-import com.erudika.para.core.utils.ParaObjectUtils;
 import com.erudika.para.server.metrics.MetricsUtils;
 import com.erudika.para.server.utils.HealthUtils;
-import tools.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import jakarta.annotation.PreDestroy;
 import java.io.File;
 import java.io.InputStream;
@@ -49,6 +48,10 @@ import org.springframework.context.event.EventListener;
 import org.springframework.core.Ordered;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.RequestMapping;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.SerializationFeature;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Para modules are initialized and destroyed from here.
@@ -166,11 +169,18 @@ public class ParaServer implements Ordered {
 
 	/**
 	 * Configures a custom Jackson object mapper.
-	 * @return the {@link ParaObjectUtils#getJsonMapper()}
+	 * @return the configured Jackson object mapper
 	 */
 	@Bean
 	public ObjectMapper jacksonObjectMapper() {
-		return ParaObjectUtils.getJsonMapper();
+		return JsonMapper.builder()
+				.enable(DeserializationFeature.ACCEPT_EMPTY_STRING_AS_NULL_OBJECT)
+				.disable(SerializationFeature.INDENT_OUTPUT)
+				.changeDefaultPropertyInclusion(incl -> incl
+						.withContentInclusion(JsonInclude.Include.NON_NULL)
+						.withValueInclusion(JsonInclude.Include.NON_NULL))
+				.findAndAddModules()
+				.build();
 	}
 
 	/**

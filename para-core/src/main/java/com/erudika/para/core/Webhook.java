@@ -499,10 +499,10 @@ public class Webhook extends Sysprop {
 			payloadObject.put("items", Collections.singletonList(payload));
 		}
 		try {
-			String payloadString = ParaObjectUtils.getJsonWriterNoIdent().writeValueAsString(payloadObject);
+			String payloadString = ParaObjectUtils.serializeToJson(payloadObject);
 			data.put("payload", payloadString);
 			data.put("signature", Utils.hmacSHA256(payloadString, secret()));
-			return ParaObjectUtils.getJsonWriterNoIdent().writeValueAsString(data);
+			return ParaObjectUtils.serializeToJson(data);
 		} catch (Exception e) {
 			LoggerFactory.getLogger(Webhook.class).error(null, e);
 		}

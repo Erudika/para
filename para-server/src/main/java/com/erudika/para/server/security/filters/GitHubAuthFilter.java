@@ -26,8 +26,7 @@ import com.erudika.para.core.utils.Utils;
 import com.erudika.para.server.security.AuthenticatedUserDetails;
 import com.erudika.para.server.security.SecurityUtils;
 import com.erudika.para.server.security.UserAuthentication;
-import tools.jackson.databind.MappingIterator;
-import tools.jackson.databind.ObjectReader;
+import com.erudika.para.core.utils.ParaObjectUtils.JsonReader;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -63,7 +62,7 @@ public class GitHubAuthFilter extends AbstractAuthenticationProcessingFilter {
 	private static final Logger logger = LoggerFactory.getLogger(GitHubAuthFilter.class);
 
 	private final CloseableHttpClient httpclient;
-	private final ObjectReader jreader;
+	private final JsonReader jreader;
 	private static final String PROFILE_URL = "https://api.github.com/user";
 	private static final String TOKEN_URL = "https://github.com/login/oauth/access_token";
 	private static final String PAYLOAD = "code={0}&redirect_uri={1}&client_id={2}&client_secret={3}";
@@ -79,7 +78,7 @@ public class GitHubAuthFilter extends AbstractAuthenticationProcessingFilter {
 	 */
 	public GitHubAuthFilter(final String defaultFilterProcessesUrl) {
 		super(defaultFilterProcessesUrl);
-		this.jreader = ParaObjectUtils.getJsonReader(Map.class);
+		this.jreader = ParaObjectUtils.jsonReader(Map.class);
 		int timeout = 30;
 		this.httpclient = HttpClientBuilder.create().
 				setDefaultRequestConfig(RequestConfig.custom().
@@ -241,19 +240,14 @@ public class GitHubAuthFilter extends AbstractAuthenticationProcessingFilter {
 				HttpEntity respEntity = resp.getEntity();
 				if (respEntity != null) {
 					try (InputStream is = respEntity.getContent()) {
-						MappingIterator<Map<String, Object>> emails = jreader.readValues(is);
-						if (emails != null) {
-							List<Map<String, Object>> verified = new ArrayList<>();
-							while (emails.hasNext()) {
-								Map<String, Object> next = emails.next();
-								if (next != null) {
-									verified.add(next);
-								}
+						List<Map<String, Object>> verified = new ArrayList<>();
+						jreader.<Map<String, Object>>forEachValue(is, email -> {
+							if (email != null) {
+								verified.add(email);
 							}
-							return selectVerifiedEmail(verified);
-						}
+						});
+						return selectVerifiedEmail(verified);
 					}
-					EntityUtils.consumeQuietly(respEntity);
 				}
 				return null;
 			});

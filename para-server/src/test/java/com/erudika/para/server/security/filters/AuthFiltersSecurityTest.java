@@ -182,7 +182,7 @@ class AuthFiltersSecurityTest {
 
 	@Test
 	void testFacebookAccessTokenParsing() throws Exception {
-		ObjectReader reader = ParaObjectUtils.getJsonReader(Map.class);
+		ParaObjectUtils.JsonReader reader = ParaObjectUtils.jsonReader(Map.class);
 		assertEquals("abc", FacebookAuthFilter.parseAccessToken("access_token=abc", reader));
 		assertEquals("abc", FacebookAuthFilter.parseAccessToken("access_token=abc&expires=3600", reader));
 		assertEquals("abc", FacebookAuthFilter.parseAccessToken("{\"access_token\":\"abc\"}", reader));

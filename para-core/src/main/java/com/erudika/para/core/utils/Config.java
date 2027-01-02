@@ -296,7 +296,7 @@ public abstract class Config {
 			if (doc != null && doc.type().equals(String.class)) {
 				return valString; // special case where we have a string containing numbers
 			}
-			Map<String, Object> v = ParaObjectUtils.getJsonReader(Map.class).readValue("{\"v\":" + valString + "}");
+			Map<String, Object> v = ParaObjectUtils.jsonReader(Map.class).readValue("{\"v\":" + valString + "}");
 			return v.getOrDefault("v", defaultValue);
 		} catch (Exception ex) {
 			return valString;
@@ -427,7 +427,7 @@ public abstract class Config {
 			try {
 				Map<String, Object> renderMap = new LinkedHashMap<>(getConfigMap());
 				renderMap.values().removeIf(Objects::isNull);
-				conf = ParaObjectUtils.getJsonWriter().writeValueAsString(renderMap);
+				conf = ParaObjectUtils.jsonWriter().writeValueAsString(renderMap);
 			} catch (JacksonException ex) {
 				logger.error(null, ex);
 			}
@@ -490,7 +490,7 @@ public abstract class Config {
 
 		if (StringUtils.isBlank(format) || "json".equalsIgnoreCase(format)) {
 			try {
-				return ParaObjectUtils.getJsonWriter().writeValueAsString(groupByCategory ? jsonMapByCat : jsonMap);
+				return ParaObjectUtils.jsonWriter().writeValueAsString(groupByCategory ? jsonMapByCat : jsonMap);
 			} catch (JacksonException ex) {
 				logger.error(null, ex);
 			}

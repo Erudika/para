@@ -27,7 +27,7 @@ import com.erudika.para.server.security.AuthenticatedUserDetails;
 import com.erudika.para.server.security.SecurityUtils;
 import com.erudika.para.server.security.UserAuthentication;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectReader;
+import com.erudika.para.core.utils.ParaObjectUtils.JsonReader;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -61,7 +61,7 @@ public class GenericOAuth2Filter extends AbstractAuthenticationProcessingFilter 
 
 	private static final Logger LOG = LoggerFactory.getLogger(GenericOAuth2Filter.class);
 	private final CloseableHttpClient httpclient;
-	private final ObjectReader jreader;
+	private final JsonReader jreader;
 	private static final String PAYLOAD = "code={0}&redirect_uri={1}"
 			+ "&scope={2}&client_id={3}&client_secret={4}&grant_type=authorization_code";
 	private static final String REFRESH_PAYLOAD = "refresh_token={0}"
@@ -86,7 +86,7 @@ public class GenericOAuth2Filter extends AbstractAuthenticationProcessingFilter 
 	 */
 	public GenericOAuth2Filter(final String defaultFilterProcessesUrl) {
 		super(defaultFilterProcessesUrl);
-		this.jreader = ParaObjectUtils.getJsonReader(Map.class);
+		this.jreader = ParaObjectUtils.jsonReader(Map.class);
 		int timeout = 30;
 		this.httpclient = HttpClientBuilder.create().
 				setDefaultRequestConfig(RequestConfig.custom().
@@ -494,7 +494,7 @@ public class GenericOAuth2Filter extends AbstractAuthenticationProcessingFilter 
 		if (StringUtils.isBlank(email)) {
 			if (emailParam.startsWith("/")) {
 				// support for JSON pointers to get data from sub fields like {"attributes": { data }}
-				JsonNode profileTree = ParaObjectUtils.getJsonMapper().valueToTree(profile);
+				JsonNode profileTree = ParaObjectUtils.toJsonNode(profile);
 				JsonNode nodeAtPath = profileTree.at(emailParam);
 				if (!nodeAtPath.isMissingNode()) {
 					email = nodeAtPath.asString();
@@ -518,7 +518,7 @@ public class GenericOAuth2Filter extends AbstractAuthenticationProcessingFilter 
 		String pic = (String) profile.get(pictureParam);
 		if (StringUtils.isBlank(pic) && pictureParam.startsWith("/")) {
 			// support for JSON pointers to get data from sub fields like {"attributes": { data }}
-			JsonNode profileTree = ParaObjectUtils.getJsonMapper().valueToTree(profile);
+			JsonNode profileTree = ParaObjectUtils.toJsonNode(profile);
 			JsonNode nodeAtPath = profileTree.at(pictureParam);
 			if (!nodeAtPath.isMissingNode()) {
 				pic = nodeAtPath.asString();
@@ -531,7 +531,7 @@ public class GenericOAuth2Filter extends AbstractAuthenticationProcessingFilter 
 		String name = (String) profile.get(nameParam);
 		if (StringUtils.isBlank(name) && nameParam.startsWith("/")) {
 			// support for JSON pointers to get data from sub fields like {"attributes": { data }}
-			JsonNode profileTree = ParaObjectUtils.getJsonMapper().valueToTree(profile);
+			JsonNode profileTree = ParaObjectUtils.toJsonNode(profile);
 			JsonNode nodeAtPath = profileTree.at(nameParam);
 			if (!nodeAtPath.isMissingNode()) {
 				name = nodeAtPath.asString();
@@ -544,7 +544,7 @@ public class GenericOAuth2Filter extends AbstractAuthenticationProcessingFilter 
 		String gname = (String) profile.get(gnParam);
 		if (StringUtils.isBlank(gname) && gnParam.startsWith("/")) {
 			// support for JSON pointers to get data from sub fields like {"attributes": { data }}
-			JsonNode profileTree = ParaObjectUtils.getJsonMapper().valueToTree(profile);
+			JsonNode profileTree = ParaObjectUtils.toJsonNode(profile);
 			JsonNode nodeAtPath = profileTree.at(gnParam);
 			if (!nodeAtPath.isMissingNode()) {
 				gname = nodeAtPath.asString();
@@ -557,7 +557,7 @@ public class GenericOAuth2Filter extends AbstractAuthenticationProcessingFilter 
 		String fname = (String) profile.get(fnParam);
 		if (StringUtils.isBlank(fname) && fnParam.startsWith("/")) {
 			// support for JSON pointers to get data from sub fields like {"attributes": { data }}
-			JsonNode profileTree = ParaObjectUtils.getJsonMapper().valueToTree(profile);
+			JsonNode profileTree = ParaObjectUtils.toJsonNode(profile);
 			JsonNode nodeAtPath = profileTree.at(fnParam);
 			if (!nodeAtPath.isMissingNode()) {
 				fname = nodeAtPath.asString();
